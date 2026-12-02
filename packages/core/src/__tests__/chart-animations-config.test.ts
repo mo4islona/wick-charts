@@ -17,6 +17,8 @@ import {
   DEFAULT_LINE_ENTRY,
   DEFAULT_LINE_PULSE,
   DEFAULT_LINE_SMOOTH,
+  DEFAULT_PIE_ENTRY,
+  DEFAULT_PIE_UPDATE,
   DEFAULT_RADIAL_PROGRESS_ENTRY,
   DEFAULT_RADIAL_PROGRESS_UPDATE,
   DEFAULT_TICKS_MS,
@@ -152,6 +154,17 @@ describe('resolveAnimationsConfig', () => {
     const off = resolveAnimationsConfig({ series: { gauge: false } });
     expect(off.overrides('gauge')).toEqual({ entryMs: 0, updateMs: 0 });
     expect(off.overrides('radialProgress')).toEqual({});
+  });
+
+  it('pie takes entry / update durations and forces them off with `false`', () => {
+    const defaults = resolveAnimationsConfig(undefined);
+    expect(defaults.defaults('pie')).toEqual({ entryMs: DEFAULT_PIE_ENTRY, updateMs: DEFAULT_PIE_UPDATE });
+
+    const tuned = resolveAnimationsConfig({ series: { pie: { update: false } } });
+    expect(tuned.overrides('pie')).toEqual({ updateMs: 0 });
+
+    const off = resolveAnimationsConfig({ series: { pie: false } });
+    expect(off.overrides('pie')).toEqual({ entryMs: 0, updateMs: 0 });
   });
 
   it('per-field false disables only that field', () => {

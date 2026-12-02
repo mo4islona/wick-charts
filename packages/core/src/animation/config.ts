@@ -77,8 +77,8 @@ export const DEFAULT_BAND_INTRO = DEFAULT_SERIES_INTRO;
 
 /** Pie initial-load slice sweep — total clockwise unfurl duration on first seed. */
 export const DEFAULT_PIE_ENTRY = 600;
-/** Pie segment data-update chase. Parsed at config-time; wiring lands in a later phase. */
-export const DEFAULT_PIE_UPDATE = 250;
+/** Pie slice resize on a data update. */
+export const DEFAULT_PIE_UPDATE = 500;
 
 /** Heatmap per-cell entrance duration — the diagonal reveal wave. */
 export const DEFAULT_HEATMAP_ENTRY = 600;
@@ -478,8 +478,7 @@ export interface AnimationsConfig {
             };
         /**
          * Pie segment entry/update tweens. `false` disables the slice
-         * entry sweep (`update` is still parse-only; wiring lands in a
-         * later phase).
+         * entry sweep and the slice resize.
          */
         pie?:
           | false
@@ -911,8 +910,9 @@ export class AnimationConfig {
     }
 
     if (kind === 'pie') {
-      // Only `entry` (the slice sweep) is wired; `update` stays parse-only.
-      if (this.series.pie.entryMs === 0) out.entryMs = 0;
+      const { entryMs, updateMs } = this.series.pie;
+      if (entryMs === 0) out.entryMs = 0;
+      if (updateMs === 0) out.updateMs = 0;
 
       return out;
     }

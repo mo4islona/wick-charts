@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useState } from 'react';
+
 import {
   ChartContainer,
   type ChartTheme,
@@ -49,6 +51,12 @@ interface PieSettings {
   cardinality: number;
   legendPosition: PieLegendPosition;
   legendMode: PieLegendMode;
+  entryMs: number;
+  updateMs: number;
+  /** Live ticks per second. */
+  rate: number;
+  /** Largest change of a slice per tick, in percent of its base value. */
+  drift: number;
 }
 
 const PORTFOLIO: PieSliceData[] = [
@@ -93,15 +101,76 @@ type PieState = PlaygroundChartProps & PieSettings;
 interface PieCard {
   id: string;
   title: string;
-  data: (s: PieSettings) => PieSliceData[];
+  /** Seed of the live feed, one per card so the cards drift apart. */
+  seed: number;
+  data: (cardinality: number) => PieSliceData[];
 }
 
 const CARDS: PieCard[] = [
-  { id: 'portfolio', title: 'Portfolio', data: () => PORTFOLIO },
-  { id: 'revenue', title: 'Revenue', data: () => REVENUE },
-  { id: 'chains', title: 'Chains', data: () => CHAINS },
-  { id: 'stress', title: 'Stress', data: (s) => synthStress(s.cardinality) },
+  { id: 'portfolio', title: 'Portfolio', seed: 11, data: () => PORTFOLIO },
+  { id: 'revenue', title: 'Revenue', seed: 23, data: () => REVENUE },
+  { id: 'chains', title: 'Chains', seed: 37, data: () => CHAINS },
+  { id: 'stress', title: 'Stress', seed: 41, data: synthStress },
 ];
+
+// Deterministic PRNG (mulberry32) so the prerendered and the hydrated first
+// frame paint the same values.
+function mulberry32(seed: number): () => number {
+  let a = seed;
+
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** One step of up to `drift` percent of `base`, pulled back toward `base`. `noise` is in -1…1. */
+function driftSlice(args: { slice: PieSliceData; base: number; drift: number; noise: number }): PieSliceData {
+  const { slice, base, drift, noise } = args;
+  const step = noise * ((base * drift) / 100);
+  const next = slice.value + (base - slice.value) * 0.2 + step;
+  const floored = Math.max(base * 0.1, next);
+
+  return { ...slice, value: Number(floored.toPrecision(3)) };
+}
+
+/** `base` with every slice drifting `rate` times a second; a new `base` restarts the feed. */
+function useLiveSlices(args: { base: PieSliceData[]; seed: number; rate: number; drift: number }): PieSliceData[] {
+  const { base, seed, rate, drift } = args;
+  const [rand] = useState(() => mulberry32(seed));
+  const [slices, setSlices] = useState(base);
+  const [shownBase, setShownBase] = useState(base);
+
+  if (base !== shownBase) {
+    setShownBase(base);
+    setSlices(base);
+  }
+
+  useEffect(() => {
+    if (drift === 0) return;
+
+    const timer = window.setInterval(() => {
+      // A hidden tab throttles timers, then fires a burst on return.
+      if (document.hidden) return;
+
+      // Draw here, not in the updater: Strict Mode runs an updater twice and would skip draws of the seeded feed.
+      const noise = base.map(() => rand() * 2 - 1);
+      setSlices((previous) =>
+        previous.map((slice, i) =>
+          driftSlice({ slice, base: base[i]?.value ?? slice.value, drift, noise: noise[i] ?? 0 }),
+        ),
+      );
+    }, 1000 / rate);
+
+    return () => window.clearInterval(timer);
+  }, [base, rand, rate, drift]);
+
+  return slices;
+}
 
 function pieSub(donut: boolean): string {
   return donut ? 'donut' : 'pie';
@@ -110,7 +179,12 @@ function pieSub(donut: boolean): string {
 function PieChart({
   theme,
   gradient,
-  data,
+  card,
+  cardinality,
+  rate,
+  drift,
+  entryMs,
+  updateMs,
   donut,
   tooltipVisible,
   legendVisible,
@@ -139,8 +213,10 @@ function PieChart({
   legendMode,
   perfHudVisible,
   title,
-}: PlaygroundChartProps & PieSettings & { data: PieSliceData[]; title: string }) {
+}: PlaygroundChartProps & PieSettings & { card: PieCard; title: string }) {
   const sid = 'pie';
+  const base = useMemo(() => card.data(cardinality), [card, cardinality]);
+  const data = useLiveSlices({ base, seed: card.seed, rate, drift });
 
   return (
     <ChartContainer
@@ -159,6 +235,8 @@ function PieChart({
           padAngle,
           cornerRadius,
           animate,
+          entryMs,
+          updateMs,
           shadow: shadow
             ? {
                 color: `rgba(0, 0, 0, ${shadowAlpha})`,
@@ -450,11 +528,64 @@ const STRESS_SECTION: SectionSpec = {
   icon: ICONS.display,
   rows: [
     {
+      key: 'rate',
+      label: 'Updates',
+      render: (v, onChange) => (
+        <Slider value={v as number} min={1} max={10} step={1} suffix="/s" onChange={onChange as (v: number) => void} />
+      ),
+    },
+    {
+      key: 'drift',
+      label: 'Drift',
+      hint: 'Largest step, % of a slice',
+      render: (v, onChange) => (
+        <Slider value={v as number} min={0} max={40} step={1} suffix="%" onChange={onChange as (v: number) => void} />
+      ),
+    },
+    {
       key: 'cardinality',
       label: 'Slices',
       hint: 'Stress card only',
       render: (v, onChange) => (
         <Slider value={v as number} min={3} max={30} step={1} onChange={onChange as (v: number) => void} />
+      ),
+    },
+  ] as RowSpec[],
+};
+
+const MOTION_SECTION: SectionSpec = {
+  id: 'motion-pie',
+  title: 'Animation',
+  icon: ICONS.display,
+  rows: [
+    {
+      key: 'entryMs',
+      label: 'Entry',
+      hint: 'First clockwise sweep · 0 = off',
+      render: (v, onChange) => (
+        <Slider
+          value={v as number}
+          min={0}
+          max={3000}
+          step={50}
+          suffix="ms"
+          onChange={onChange as (v: number) => void}
+        />
+      ),
+    },
+    {
+      key: 'updateMs',
+      label: 'Update',
+      hint: 'Resize to new values · 0 snaps',
+      render: (v, onChange) => (
+        <Slider
+          value={v as number}
+          min={0}
+          max={1500}
+          step={50}
+          suffix="ms"
+          onChange={onChange as (v: number) => void}
+        />
       ),
     },
   ] as RowSpec[],
@@ -501,6 +632,8 @@ const LEGEND_SECTION: SectionSpec = {
 const PAD_ANGLE_DEFAULT = 1.15;
 const CORNER_RADIUS_DEFAULT = 3;
 const MAX_SLICES_DEFAULT = 8;
+const ENTRY_DEFAULT = 600;
+const UPDATE_DEFAULT = 500;
 const LABEL_DEFAULTS = {
   mode: 'outside',
   content: 'both',
@@ -536,6 +669,8 @@ function pieOptionsCode(s: PieSettings): Record<string, PropValue> {
   if (s.padAngle !== PAD_ANGLE_DEFAULT) options.padAngle = s.padAngle;
   if (s.cornerRadius !== CORNER_RADIUS_DEFAULT) options.cornerRadius = s.cornerRadius;
   if (s.animate) options.animate = true;
+  if (s.entryMs !== ENTRY_DEFAULT) options.entryMs = s.entryMs;
+  if (s.updateMs !== UPDATE_DEFAULT) options.updateMs = s.updateMs;
   if (s.shadow) {
     options.shadow = {
       color: `rgba(0, 0, 0, ${s.shadowAlpha})`,
@@ -609,14 +744,16 @@ export function PiePage({ theme }: { theme: ChartTheme }) {
         cardinality: 12,
         legendPosition: 'bottom',
         legendMode: 'both',
+        entryMs: ENTRY_DEFAULT,
+        updateMs: UPDATE_DEFAULT,
+        rate: 1,
+        drift: 10,
       }}
       gridTemplate="1fr 1fr"
       gridColumns="1fr 1fr"
       mobileRowHeight={420}
       hideCartesian
-      // Pie's only animation control is the `animate` toggle (Display) — the
-      // per-kind entry/update sliders are no-op in core and the live chart
-      // doesn't pass `animations`, so suppress the built-in Animations section.
+      // Motion is driven by the entryMs / updateMs rows in the Animation section below.
       animationKinds={[]}
       sections={[
         DISPLAY_EXTRA,
@@ -625,15 +762,16 @@ export function PiePage({ theme }: { theme: ChartTheme }) {
         LABELS_SECTION,
         GROUPING_SECTION,
         STRESS_SECTION,
+        MOTION_SECTION,
         LEGEND_SECTION,
       ]}
       charts={(props) =>
         CARDS.map((card) => (
           <Cell key={card.id} theme={props.theme} cardId={card.id}>
             <PieChart
-              key={`${card.id}-${props.perfHudVisible}`}
+              key={`${card.id}-${props.perfHudVisible}-${props.entryMs}`}
               {...props}
-              data={card.data(props)}
+              card={card}
               title={card.title}
             />
           </Cell>

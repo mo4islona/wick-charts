@@ -997,6 +997,15 @@
                 "see": []
               },
               {
+                "name": "updateMs",
+                "type": "number | false",
+                "optional": true,
+                "defaultValue": "500",
+                "deprecated": null,
+                "description": "Slice resize duration in milliseconds on a data update. Each slice eases\nfrom its drawn share of the circle to its new share; a new slice grows\nfrom zero. Default: `500`. `false` or `0` snaps to the new data. Skipped\nunder `prefers-reduced-motion`.",
+                "see": []
+              },
+              {
                 "name": "gradient",
                 "type": "boolean",
                 "optional": true,
@@ -5341,7 +5350,7 @@
                       "optional": true,
                       "defaultValue": null,
                       "deprecated": null,
-                      "description": "Pie segment entry/update tweens. `false` disables the slice\nentry sweep (`update` is still parse-only; wiring lands in a\nlater phase).",
+                      "description": "Pie segment entry/update tweens. `false` disables the slice\nentry sweep and the slice resize.",
                       "see": [],
                       "nested": {
                         "name": "",
@@ -5359,7 +5368,7 @@
                             "name": "update",
                             "type": "AnimationTime",
                             "optional": true,
-                            "defaultValue": "250ms",
+                            "defaultValue": "500ms",
                             "deprecated": null,
                             "description": "Slice resize duration when data changes.",
                             "see": []

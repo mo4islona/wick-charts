@@ -1,5 +1,7 @@
-import { DEFAULT_PIE_ENTRY } from '../animation/config';
+import { DEFAULT_PIE_ENTRY, DEFAULT_PIE_UPDATE } from '../animation/config';
 import { IntroWave } from '../animation/intro-wave';
+import { prefersReducedMotion } from '../animation/reduced-motion';
+import { ScalarSpring } from '../animation/scalar-spring';
 import type { ChartTheme } from '../theme/types';
 import type { PieLabelsOptions, PieOtherOptions, PieSeriesOptions, PieSliceData, PieSliceInput } from '../types';
 import { isLightColor, lighten } from '../utils/color';
@@ -384,6 +386,10 @@ export class PieRenderer implements PieSeriesRenderer {
   #hoverIndex = -1;
   /** Animated offset per slice (0..1), smoothly interpolated toward target. */
   #sliceOffsets: number[] = [];
+  /** Drawn share of the full turn per display slice. It springs to the data's share on a data update. */
+  #shares: ScalarSpring[] = [];
+  /** Sweep per display slice in the last painted frame, so `hitTest` matches the screen. */
+  #paintedAngles: number[] = [];
   #lastRenderTime = 0;
   /**
    * Outside-label reveal progress (0..1). Eased toward 1 on mount / data-swap
@@ -498,15 +504,20 @@ export class PieRenderer implements PieSeriesRenderer {
     const hadData = this.#data.length > 0;
     const slices = withoutNulls((data ?? []) as PieSliceInput[]);
     this.#reportUndrawable(slices);
+    const previous = this.#display;
     this.#data = slices;
     this.#display = this.#computeDisplayData();
-    this.#sliceOffsets = new Array(this.#display.length).fill(0);
+    // Keep the hover offsets of a live update, so a hovered slice stays out.
+    if (this.#sliceOffsets.length !== this.#display.length) {
+      this.#sliceOffsets = new Array(this.#display.length).fill(0);
+    }
 
     // First seed only (empty → non-empty): arm the clockwise slice sweep.
     // Bulk re-seeds of a live series must never replay the intro.
     if (!hadData && this.#display.length > 0) {
       this.#introWave.arm(this.#entryMs() / 2);
     }
+    this.#retargetShares({ previous, glide: hadData });
 
     // Reset reveal to 0 when either motion source is engaged (`animate`, or
     // the intro sweep that the labels chain after); otherwise keep it pinned
@@ -538,6 +549,55 @@ export class PieRenderer implements PieSeriesRenderer {
     });
   }
 
+  /**
+   * Point each slice's spring at its share of the new total. A slice keeps its
+   * spring by label, so a fast feed bends the motion without a kick; a new
+   * slice grows from 0. When slices leave, the kept shares are scaled up to
+   * fill the turn, so no gap opens.
+   */
+  #retargetShares(args: { previous: readonly PieSliceData[]; glide: boolean }): void {
+    const now = performance.now();
+    const total = this.#total();
+
+    // Springs of a repeated label queue in slice order: the n-th "A" keeps the n-th "A" spring.
+    const springsByLabel = new Map<string, ScalarSpring[]>();
+    for (let i = 0; i < args.previous.length; i++) {
+      const spring = this.#shares[i];
+      if (spring === undefined) continue;
+
+      const label = args.previous[i].label;
+      const queue = springsByLabel.get(label) ?? [];
+      queue.push(spring);
+      springsByLabel.set(label, queue);
+    }
+
+    const kept = this.#display.map((slice) => springsByLabel.get(slice.label)?.shift());
+    const keptShare = kept.reduce((sum, spring) => sum + (spring?.current ?? 0), 0);
+
+    // With no slice in common there is nothing to glide from.
+    const glide = args.glide && keptShare > 0 && !prefersReducedMotion();
+    const settleMs = glide ? this.#updateMs() : 0;
+    const rescale = Math.abs(keptShare - 1) > 1e-6;
+
+    this.#shares = this.#display.map((slice, i) => {
+      const target = total > 0 ? this.#sliceValue(slice.value) / total : 0;
+      const previous = kept[i];
+
+      if (settleMs === 0) {
+        const spring = previous ?? new ScalarSpring(target);
+        spring.snap(target, { now });
+
+        return spring;
+      }
+
+      const fresh = previous === undefined || rescale;
+      const spring = fresh ? new ScalarSpring((previous?.current ?? 0) / keptShare) : previous;
+      if (fresh || spring.target !== target) spring.retarget(target, { now, settleMs });
+
+      return spring;
+    });
+  }
+
   onDataChanged(listener: () => void): () => void {
     this.#dataListeners.push(listener);
     return () => {
@@ -561,9 +621,16 @@ export class PieRenderer implements PieSeriesRenderer {
     // Grouping options may have changed — rebuild the display array and keep
     // the offsets in lockstep with its length so hover animation state never
     // indexes past the slice list (or keeps a stale tail alive).
+    const previous = this.#display;
     this.#display = this.#computeDisplayData();
     if (this.#sliceOffsets.length !== this.#display.length) {
       this.#sliceOffsets = new Array(this.#display.length).fill(0);
+    }
+
+    // The data can change in the same render, before its options arrive; it must not glide then.
+    const updatesOff = this.#updateMs() === 0;
+    if (this.#display !== previous || updatesOff) {
+      this.#retargetShares({ previous, glide: !updatesOff });
     }
 
     this.#labelReserveCache = null;
@@ -636,9 +703,10 @@ export class PieRenderer implements PieSeriesRenderer {
     let mouseAngle = Math.atan2(dy, dx) + Math.PI / 2;
     if (mouseAngle < 0) mouseAngle += TWO_PI;
 
+    const angles = this.#sliceAngles();
     let angle = 0;
     for (let i = 0; i < this.#display.length; i++) {
-      const sliceAngle = (this.#sliceValue(this.#display[i].value) / total) * TWO_PI;
+      const sliceAngle = angles[i];
       if (mouseAngle >= angle && mouseAngle < angle + sliceAngle) return i;
 
       angle += sliceAngle;
@@ -700,6 +768,23 @@ export class PieRenderer implements PieSeriesRenderer {
     return raw ?? DEFAULT_PIE_ENTRY;
   }
 
+  /** Resolved slice-resize duration, with `false` normalized to `0`. */
+  #updateMs(): number {
+    const raw = this.#options.updateMs;
+    if (raw === false) return 0;
+
+    return Math.max(0, raw ?? DEFAULT_PIE_UPDATE);
+  }
+
+  /** Sweep per display slice: the last painted frame, or the data shares before the first paint. */
+  #sliceAngles(): number[] {
+    if (this.#paintedAngles.length === this.#display.length) return this.#paintedAngles;
+
+    const total = this.#total();
+
+    return this.#display.map((slice) => (total > 0 ? (this.#sliceValue(slice.value) / total) * TWO_PI : 0));
+  }
+
   /**
    * Settle every reveal clock when a render pass has nothing to paint
    * (empty display or non-positive total). The clocks only advance inside
@@ -710,11 +795,15 @@ export class PieRenderer implements PieSeriesRenderer {
   #settleRevealState(): void {
     this.#introWave.finish();
     this.#labelReveal = 1;
+    for (const share of this.#shares) {
+      share.snap(share.target);
+    }
   }
 
   /** Returns true if animation is still in progress. */
   get needsAnimation(): boolean {
     if (this.#introWave.active) return true;
+    if (this.#shares.some((share) => share.current !== share.target)) return true;
 
     // Label reveal runs on its own after the intro sweep (`animate` may be
     // off), so it must keep the frame loop alive independently. Resolved
@@ -740,6 +829,8 @@ export class PieRenderer implements PieSeriesRenderer {
     this.#display = [];
     this.#otherIndex = -1;
     this.#sliceOffsets = [];
+    this.#shares = [];
+    this.#paintedAngles = [];
     this.#lastRenderTime = 0;
   }
 
@@ -787,6 +878,16 @@ export class PieRenderer implements PieSeriesRenderer {
     return `${slice.label}  ${pctText}`;
   }
 
+  /** The widest text a slice label can show, so a live percent change cannot resize the pie. */
+  #widestSliceLabel(slice: PieSliceData, content: Required<PieLabelsOptions>['content']): string {
+    const widestPercent = '100%';
+
+    if (content === 'percent') return widestPercent;
+    if (content === 'label') return slice.label;
+
+    return `${slice.label}  ${widestPercent}`;
+  }
+
   /**
    * Bitmap-pixel horizontal reserve needed for outside labels. Measured using
    * the live `context` so font metrics match the paint path exactly. Cached
@@ -799,7 +900,6 @@ export class PieRenderer implements PieSeriesRenderer {
   #computeLabelReserve(
     context: CanvasRenderingContext2D,
     labels: Required<PieLabelsOptions>,
-    total: number,
     fontScale: number,
   ): number {
     const font = context.font;
@@ -813,7 +913,7 @@ export class PieRenderer implements PieSeriesRenderer {
 
     let maxWidth = 0;
     for (const slice of this.#display) {
-      const text = this.#formatSliceLabel(slice, total, labels.content);
+      const text = this.#widestSliceLabel(slice, labels.content);
       const w = context.measureText(text).width;
       if (w > maxWidth) maxWidth = w;
     }
@@ -1065,10 +1165,11 @@ export class PieRenderer implements PieSeriesRenderer {
 
     let angle = -Math.PI / 2;
     const minSliceRad = labels.minSliceAngle * DEG_TO_RAD;
+    const angles = this.#sliceAngles();
 
     for (let i = 0; i < this.#display.length; i++) {
       const slice = this.#display[i];
-      const sliceAngle = (this.#sliceValue(slice.value) / total) * TWO_PI;
+      const sliceAngle = angles[i];
 
       if (sliceAngle >= minSliceRad) {
         const midAngle = angle + sliceAngle / 2;
@@ -1292,6 +1393,13 @@ export class PieRenderer implements PieSeriesRenderer {
     const introActive = this.#introWave.active;
     const revealAngle = -Math.PI / 2 + this.#introWave.sweep() * TWO_PI;
 
+    this.#paintedAngles = this.#shares.map((share) => {
+      share.tick(now);
+
+      return share.current * TWO_PI;
+    });
+    const angles = this.#paintedAngles;
+
     // Hovered-slice explode offset. When `animate` is off (the default) the
     // effect is skipped entirely — the hovered slice stays in place, and
     // hover feedback is left to the tooltip / legend / cursor change.
@@ -1322,8 +1430,7 @@ export class PieRenderer implements PieSeriesRenderer {
     }
 
     const palette = this.#options.colors ?? theme.seriesColors;
-    let labelReserve =
-      labels.mode === 'outside' ? this.#computeLabelReserve(context, labels, total, horizontalPixelRatio) : 0;
+    let labelReserve = labels.mode === 'outside' ? this.#computeLabelReserve(context, labels, horizontalPixelRatio) : 0;
 
     // Padding arrives in CSS pixels; geometry is in bitmap pixels.
     const geometryInput = {
@@ -1365,8 +1472,7 @@ export class PieRenderer implements PieSeriesRenderer {
 
     // Draw slices
     for (let i = 0; i < this.#display.length; i++) {
-      const slice = this.#display[i];
-      const sliceAngle = (this.#sliceValue(slice.value) / total) * TWO_PI;
+      const sliceAngle = angles[i];
       const startAngle = angle + pad / 2;
       let endAngle = angle + sliceAngle - pad / 2;
       const midAngle = angle + sliceAngle / 2;
@@ -1526,7 +1632,7 @@ export class PieRenderer implements PieSeriesRenderer {
 
     for (let i = 0; i < this.#display.length; i++) {
       const slice = this.#display[i];
-      const sliceAngle = (this.#sliceValue(slice.value) / total) * TWO_PI;
+      const sliceAngle = angles[i];
       if (sliceAngle >= minSliceRad) {
         const midAngle = angle + sliceAngle / 2;
         const offset = this.#sliceOffsets[i] * explodeDistance;
