@@ -28,19 +28,20 @@ const initialBrowsers: PieSliceData[] = [
   { label: "Other", value: 90 },
 ]
 
-// Demo feed: a few new visits land on random browsers every tick.
-function addVisits(slices: PieSliceData[]): PieSliceData[] {
-  return slices.map((slice) => ({
-    ...slice,
-    value: slice.value + Math.round(Math.random() * 6),
-  }))
+// Demo feed: the visitors online drift up or down by up to 20% every tick.
+function driftVisitors(slices: PieSliceData[]): PieSliceData[] {
+  return slices.map((slice) => {
+    const value = Math.round(slice.value * (0.8 + Math.random() * 0.4))
+
+    return { ...slice, value: Math.min(400, Math.max(40, value)) }
+  })
 }
 
 export function ChartPieDonut() {
   const [browsers, setBrowsers] = useState(initialBrowsers)
 
   useEffect(() => {
-    const timer = setInterval(() => setBrowsers(addVisits), TICK_MS)
+    const timer = setInterval(() => setBrowsers(driftVisitors), TICK_MS)
 
     return () => clearInterval(timer)
   }, [])
@@ -51,7 +52,7 @@ export function ChartPieDonut() {
     <Card>
       <CardHeader className="items-center text-center">
         <CardTitle>Visitors by browser</CardTitle>
-        <CardDescription>Today, live</CardDescription>
+        <CardDescription>Online now</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="relative">

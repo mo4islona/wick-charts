@@ -1159,6 +1159,13 @@ export interface PieSeriesOptions {
    */
   entryMs?: number | false;
   /**
+   * Slice resize duration in milliseconds on a data update. Each slice eases
+   * from its drawn share of the circle to its new share; a new slice grows
+   * from zero. Default: `500`. `false` or `0` snaps to the new data. Skipped
+   * under `prefers-reduced-motion`.
+   */
+  updateMs?: number | false;
+  /**
    * Per-slice radial *depth* gradient — a subtle lightening from the slice
    * center toward its edge that gives the pie a soft 3D sheen. On by default.
    * Set `false` for flat, solid-color slices (the material / infographic

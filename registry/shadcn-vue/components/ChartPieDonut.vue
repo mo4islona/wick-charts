@@ -31,12 +31,13 @@ const pieOptions = {
   sliceLabels: { mode: "none" as const },
 }
 
-// Demo feed: a few new visits land on random browsers every tick.
-function addVisits(slices: PieSliceData[]): PieSliceData[] {
-  return slices.map((slice) => ({
-    ...slice,
-    value: slice.value + Math.round(Math.random() * 6),
-  }))
+// Demo feed: the visitors online drift up or down by up to 20% every tick.
+function driftVisitors(slices: PieSliceData[]): PieSliceData[] {
+  return slices.map((slice) => {
+    const value = Math.round(slice.value * (0.8 + Math.random() * 0.4))
+
+    return { ...slice, value: Math.min(400, Math.max(40, value)) }
+  })
 }
 
 const browsers = shallowRef(initialBrowsers)
@@ -48,7 +49,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
   timer = setInterval(() => {
-    browsers.value = addVisits(browsers.value)
+    browsers.value = driftVisitors(browsers.value)
   }, TICK_MS)
 })
 
@@ -59,7 +60,7 @@ onBeforeUnmount(() => clearInterval(timer))
   <Card>
     <CardHeader class="items-center text-center">
       <CardTitle>Visitors by browser</CardTitle>
-      <CardDescription>Today, live</CardDescription>
+      <CardDescription>Online now</CardDescription>
     </CardHeader>
     <CardContent>
       <div class="relative">

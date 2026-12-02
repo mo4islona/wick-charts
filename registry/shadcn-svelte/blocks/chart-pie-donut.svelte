@@ -20,12 +20,13 @@
 		sliceLabels: { mode: "none" as const },
 	};
 
-	// Demo feed: a few new visits land on random browsers every tick.
-	function addVisits(slices: PieSliceData[]): PieSliceData[] {
-		return slices.map((slice) => ({
-			...slice,
-			value: slice.value + Math.round(Math.random() * 6),
-		}));
+	// Demo feed: the visitors online drift up or down by up to 20% every tick.
+	function driftVisitors(slices: PieSliceData[]): PieSliceData[] {
+		return slices.map((slice) => {
+			const value = Math.round(slice.value * (0.8 + Math.random() * 0.4));
+
+			return { ...slice, value: Math.min(400, Math.max(40, value)) };
+		});
 	}
 
 	let browsers = $state.raw(initialBrowsers);
@@ -33,7 +34,7 @@
 
 	onMount(() => {
 		const timer = setInterval(() => {
-			browsers = addVisits(browsers);
+			browsers = driftVisitors(browsers);
 		}, TICK_MS);
 
 		return () => clearInterval(timer);
@@ -43,7 +44,7 @@
 <Card.Root>
 	<Card.Header class="items-center text-center">
 		<Card.Title>Visitors by browser</Card.Title>
-		<Card.Description>Today, live</Card.Description>
+		<Card.Description>Online now</Card.Description>
 	</Card.Header>
 	<Card.Content>
 		<div class="relative">
