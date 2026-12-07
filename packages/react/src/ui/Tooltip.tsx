@@ -7,8 +7,8 @@ import {
   type OHLCData,
   type SeriesSnapshot,
   type TooltipFormatter,
+  TooltipPlacer,
   buildHoverSnapshots,
-  computeTooltipPosition,
   formatRowTime,
   formatRowValue,
   formatTooltipHeader,
@@ -204,9 +204,11 @@ function CustomFloatingTooltip({
   // Custom content has no size to estimate, so the box stays hidden until it is measured.
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const size = useBoxSize(nodeRef);
+  // The component unmounts when the hover ends, so a new hover starts with a new placer.
+  const [placer] = useState(() => new TooltipPlacer());
 
   const position = size
-    ? computeTooltipPosition({
+    ? placer.place({
         x,
         y,
         chartLeft,
@@ -290,8 +292,9 @@ function FloatingTooltip({
   const estimatedHeight = hasOHLC ? 140 : 40 + lineCount * 22;
   const tooltipWidth = measured?.width ?? estimatedWidth;
   const tooltipHeight = measured?.height ?? estimatedHeight;
+  const [placer] = useState(() => new TooltipPlacer());
 
-  const { left, top } = computeTooltipPosition({
+  const { left, top } = placer.place({
     x,
     y,
     chartLeft,

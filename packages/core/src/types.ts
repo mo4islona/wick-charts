@@ -243,6 +243,7 @@ export type SeriesType =
   | 'radialProgress'
   | 'radar'
   | 'histogram'
+  | 'scatter'
   | (string & {});
 
 /**
@@ -733,6 +734,109 @@ export interface BandSeriesOptions {
    * `updateLastPoint`. Default: `250` ms. `0` or `false` snaps.
    */
   smoothMs?: number | false;
+}
+
+/** Marker shapes of a scatter series. Every shape covers the same area as a circle of the same radius. */
+export type ScatterShape = 'circle' | 'square' | 'triangle' | 'diamond';
+
+/**
+ * A single scatter marker at `(time, value)`. Time is a timestamp in
+ * milliseconds. Several points can share one `time`.
+ */
+export interface ScatterPoint {
+  time: number;
+  value: number;
+  /** Magnitude the marker area shows (a trade's quantity). Without it the marker draws at `radius.min`. */
+  size?: number;
+  /** Marker color. Default: the series color. */
+  color?: string;
+  /** Marker shape. Default: the series `shape`. */
+  shape?: ScatterShape;
+  /** Name of this point, shown as the tooltip row label. */
+  label?: string;
+}
+
+/**
+ * Overlapped markers merged into one, as the tooltip sees it. `time` and `value` are the size-weighted mean of the points (the plain
+ * mean when no point has a size), and `size` their sum.
+ */
+export interface ScatterCluster extends ScatterPoint {
+  /** Number of points in the cluster. */
+  count: number;
+  /** Lowest point value. Not `low`: that name marks a band point. */
+  minValue: number;
+  /** Highest point value. */
+  maxValue: number;
+  /** The points in the cluster, in time order. */
+  points: readonly ScatterPoint[];
+}
+
+/** Which overlapped markers merge into one cluster. */
+export interface ScatterClusterOptions {
+  /** Markers merge only when the key is equal. Default: the marker's color and shape, so buys and sells stay apart. */
+  key?: (point: ScatterPoint) => string;
+}
+
+/** {@link ScatterPoint} that also accepts `Date` for the time field, and `null` for a point with no value. */
+export type ScatterPointInput = Omit<ScatterPoint, 'time' | 'value'> & { time: TimeValue; value: number | null };
+
+/**
+ * `data` shape for a scatter series: a flat `ScatterPointInput[]`, or a
+ * `SeriesLayer` that names the series and sets its color. A function `color`
+ * colors each point by its value.
+ */
+export type ScatterData = ScatterPointInput[] | SeriesLayer<ScatterPointInput>;
+
+/** Visual options for a scatter series — discrete markers at `(time, value)`, sized by `size`. */
+export interface ScatterSeriesOptions {
+  /**
+   * Marker radius in CSS pixels. A number draws every marker at that radius
+   * and ignores `size`. `{ min, max }` maps `size` to the radius on an
+   * area-proportional (square-root) scale: `maxSize` gets `max`, and no
+   * marker is smaller than `min`. Default: `{ min: 3, max: 16 }`.
+   */
+  radius?: number | { min?: number; max?: number };
+  /** The `size` that maps to `radius.max`; a larger size is clamped. Default: the largest `size` in the data. */
+  maxSize?: number;
+  /** Marker shape of points with no own `shape`. Default: `'circle'`. */
+  shape?: ScatterShape;
+  /** Color of points with no own `color`. Default: the next color of the theme's `seriesColors`. */
+  color?: string;
+  /** Fill opacity in `[0, 1]`, so overlapped markers stay readable. Default: `0.3`. */
+  fillOpacity?: number;
+  /** Marker outline. Default: `{ width: 1 }` in the marker color. */
+  stroke?: {
+    /** Outline width in CSS pixels. `0` draws no outline. Default: `1`. */
+    width?: number;
+    /** Outline color of every marker. Default: the marker color. */
+    color?: string;
+  };
+  /**
+   * Scale-in and fade of an appended point, in milliseconds. Default: `300`.
+   * `false` or `0` disables it. A chart-level `animations.series.scatter: false`
+   * wins over this field.
+   */
+  entryMs?: number | false;
+  /**
+   * Initial-load reveal: markers pop in, in a left-to-right wave. The value
+   * is the per-marker duration; the full reveal lasts ~2×. Default: `500`.
+   * `false` or `0` disables it. Skipped under `prefers-reduced-motion`.
+   */
+  introMs?: number | false;
+  /** How long the last point takes to move to its new value and size on `updateLastPoint`. Default: `250` ms. `0` or `false` snaps. */
+  smoothMs?: number | false;
+  /**
+   * Fold and unfold of clusters on a zoom: markers fly into the cluster they
+   * merge into and out of the one they split from. Default: `300` ms. `0`
+   * or `false` snaps. Skipped under `prefers-reduced-motion`.
+   */
+  clusterMs?: number | false;
+  /**
+   * Merge markers that overlap on screen into one cluster, with the count
+   * inside. A zoom in splits them again. `false` draws every marker.
+   * Default: `true`, by color and shape.
+   */
+  cluster?: boolean | ScatterClusterOptions;
 }
 
 /** Stacking mode for bar/line series: off (overlap), normal (stacked), percent (100% stacked). */

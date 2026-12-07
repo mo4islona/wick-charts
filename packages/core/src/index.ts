@@ -97,6 +97,8 @@ export type { HeikinAshiStream } from './data/heikin-ashi';
 export { heikinAshi, heikinAshiStream } from './data/heikin-ashi';
 export type { HistogramSyncState, SyncHistogramLayersArgs } from './data/histogram-sync';
 export { EMPTY_HISTOGRAM_SYNC_STATE, syncHistogramLayers, toHistogramLayers } from './data/histogram-sync';
+export type { ScatterSyncState, SyncScatterDataArgs } from './data/scatter-sync';
+export { EMPTY_SCATTER_SYNC_STATE, syncScatterData } from './data/scatter-sync';
 export type { ValueStats } from './data/store';
 // Series data reconciliation — shared by the React / Vue / Svelte wrappers so
 // every framework picks the same cheapest-correct mutation (append / keepLast /
@@ -308,6 +310,7 @@ export {
 } from './series/radial-progress-styles';
 export { registerBuiltinSeries } from './series/register-builtins';
 export { SankeySeriesDef } from './series/sankey';
+export { ScatterSeriesDef } from './series/scatter';
 // The full renderer contract — everything reachable from `SeriesDefinition.create()`'s
 // return type, so a custom series (e.g. scatter) can be written with zero deep imports.
 export type {
@@ -357,7 +360,9 @@ export {
   formatRowValue,
   formatTooltipHeader,
   isHistogramBinPoint,
+  isScatterCluster,
   rowFormatter,
+  scatterPointSize,
 } from './snapshots';
 // Testing — a working canvas 2D context + draw-call recorder for a
 // consumer's own jsdom/happy-dom test suite. Not part of the charting API;
@@ -397,8 +402,8 @@ export {
 } from './theme/themes';
 // Theme
 export type { ChartTheme, Typography } from './theme/types';
-export type { TooltipPosition, TooltipPositionArgs } from './tooltip-position';
-export { computeTooltipPosition } from './tooltip-position';
+export type { TooltipFlip, TooltipPosition, TooltipPositionArgs } from './tooltip-position';
+export { TooltipPlacer, computeTooltipPosition } from './tooltip-position';
 // Types
 export type {
   AxisBound,
@@ -455,6 +460,13 @@ export type {
   SankeyNode,
   SankeySeriesOptions,
   ScaleTickArgs,
+  ScatterCluster,
+  ScatterClusterOptions,
+  ScatterData,
+  ScatterPoint,
+  ScatterPointInput,
+  ScatterSeriesOptions,
+  ScatterShape,
   SeriesLayer,
   SeriesType,
   StackingMode,

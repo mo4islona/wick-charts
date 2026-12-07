@@ -33,6 +33,8 @@ import type {
   SankeyLink,
   SankeyNode,
   SankeySeriesOptions,
+  ScatterData,
+  ScatterSeriesOptions,
   SeriesHoverInfo,
   ThemePreset,
   VisibleRange,
@@ -96,6 +98,24 @@ export interface CandlestickSeriesProps {
   /** Flat `OHLCInput[]`, or `{ label, data }` to name the stream. */
   data: CandlestickData;
   options?: Partial<CandlestickSeriesOptions>;
+  /** Stable series ID — same value across remounts. */
+  id?: string;
+  /** Show/hide the series without unmounting it — excludes it from the Y-range fit and tooltip/legend. Default `true`. Live. */
+  visible?: boolean;
+  /** Named Y scale from the container's `scales` — autoscales on its own, sharing the time axis. Default: the default scale. Live. */
+  scale?: string;
+}
+
+export interface ScatterSeriesProps {
+  /**
+   * Markers to draw — a flat `{ time, value, size?, color?, shape?, label? }[]`,
+   * or `{ label, color?, data }` to name the series and set its color (a
+   * function color paints each point by value). Several points can share a
+   * `time`. Time accepts ms or `Date`.
+   */
+  data: ScatterData;
+  /** Visual options override — radius range, shape, opacity, outline, entrance / intro / smoothing. */
+  options?: Partial<ScatterSeriesOptions>;
   /** Stable series ID — same value across remounts. */
   id?: string;
   /** Show/hide the series without unmounting it — excludes it from the Y-range fit and tooltip/legend. Default `true`. Live. */

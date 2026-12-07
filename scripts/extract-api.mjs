@@ -35,6 +35,7 @@ const COMPONENTS = [
   { name: 'RadialProgressSeries', file: 'packages/react/src/RadialProgressSeries.tsx', kind: 'chart' },
   { name: 'RadarSeries', file: 'packages/react/src/RadarSeries.tsx', kind: 'chart' },
   { name: 'HistogramSeries', file: 'packages/react/src/HistogramSeries.tsx', kind: 'chart' },
+  { name: 'ScatterSeries', file: 'packages/react/src/ScatterSeries.tsx', kind: 'chart' },
 
   // composite chart — own playground but lives under Components
   { name: 'Sparkline', file: 'packages/react/src/ui/Sparkline.tsx', kind: 'chart' },

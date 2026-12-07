@@ -17,6 +17,7 @@ export type Route =
   | 'charts/gauge'
   | 'charts/radar'
   | 'charts/histogram'
+  | 'charts/scatter'
   | 'charts/sparkline'
   // TODO(use-cases): only realtime-data and multi-chart-sync ship today. Page
   // files for 'use-cases/load-on-scroll' and 'use-cases/custom-overlay' live on
@@ -50,6 +51,7 @@ export type Route =
   | 'api/radial-progress-series'
   | 'api/radar-series'
   | 'api/histogram-series'
+  | 'api/scatter-series'
   | 'api/radar-tooltip'
   | 'api/sparkline'
   | 'api/chart-container'
@@ -140,6 +142,7 @@ const CHARTS: RouteEntry[] = [
   { route: 'charts/gauge', label: 'Gauge & Radial', title: 'Gauge & Radial' },
   { route: 'charts/radar', label: 'Radar', title: 'Radar' },
   { route: 'charts/histogram', label: 'Histogram', title: 'Histogram' },
+  { route: 'charts/scatter', label: 'Scatter', title: 'Scatter' },
   { route: 'charts/sparkline', label: 'Sparkline', title: 'Sparkline' },
 ];
 
@@ -175,6 +178,7 @@ const API_CHARTS: RouteEntry[] = [
   { route: 'api/line-series', label: 'LineSeries', title: '' },
   { route: 'api/pie-series', label: 'PieSeries', title: '' },
   { route: 'api/radar-series', label: 'RadarSeries', title: '' },
+  { route: 'api/scatter-series', label: 'ScatterSeries', title: '' },
   { route: 'api/radial-progress-series', label: 'RadialProgressSeries', title: '' },
   { route: 'api/sankey-series', label: 'SankeySeries', title: '' },
   { route: 'api/sparkline', label: 'Sparkline', title: '' },
@@ -417,6 +421,7 @@ export const CHART_API_TO_DEMO: Record<string, Route> = {
   'api/gauge-series': 'charts/gauge',
   'api/radar-series': 'charts/radar',
   'api/histogram-series': 'charts/histogram',
+  'api/scatter-series': 'charts/scatter',
   'api/sparkline': 'charts/sparkline',
 };
 
@@ -449,6 +454,7 @@ export const CHART_GUIDES: Partial<Record<Route, Route[]>> = {
   'charts/gauge': ['use-cases/realtime-data'],
   'charts/radar': ['use-cases/realtime-data'],
   'charts/histogram': ['use-cases/x-axis-types', 'use-cases/realtime-data'],
+  'charts/scatter': ['use-cases/realtime-data'],
 };
 
 /** The guides before and after `route` in sidebar order, for the Previous / Next links. */

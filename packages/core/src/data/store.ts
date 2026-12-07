@@ -10,7 +10,7 @@ interface StoreEvents {
 /** The fields that carry a point's value; `time`, `x` and `volume` are not values. */
 const VALUE_FIELDS = ['value', 'open', 'high', 'low', 'close'] as const;
 
-function hasFraction(point: object): boolean {
+export function hasFraction(point: object): boolean {
   for (const field of VALUE_FIELDS) {
     const value = (point as Record<string, unknown>)[field];
     if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) return true;
@@ -52,7 +52,7 @@ function decimalsFrom(value: number, known: number): number {
 }
 
 /** `stats` widened to cover every value field of `points`. */
-function widenStats(stats: ValueStats, points: readonly object[]): ValueStats {
+export function widenStats(stats: ValueStats, points: readonly object[]): ValueStats {
   let { decimals, maxAbs } = stats;
   for (const point of points) {
     for (const field of VALUE_FIELDS) {
@@ -67,7 +67,7 @@ function widenStats(stats: ValueStats, points: readonly object[]): ValueStats {
   return { decimals, maxAbs };
 }
 
-const NO_STATS: ValueStats = { decimals: 0, maxAbs: 0 };
+export const NO_STATS: ValueStats = { decimals: 0, maxAbs: 0 };
 
 /** The stats of several stores together, `null` when none holds points. */
 export function mergeValueStats(stores: readonly { valueStats(): ValueStats | null }[]): ValueStats | null {

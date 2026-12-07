@@ -152,6 +152,7 @@ export type SeriesKind =
   | 'radialProgress'
   | 'radar'
   | 'histogram'
+  | 'scatter'
   | (string & {});
 
 /**
@@ -270,6 +271,8 @@ export interface BaseSeriesRenderer {
    * — the hit area then matches the painted geometry exactly.
    */
   hitTest?(bx: number, by: number, bitmapWidth: number, bitmapHeight: number, padding?: RenderPadding): number;
+  /** {@link hitTest} for hover, which may keep the hovered element while the pointer stays near it. A click reads `hitTest`. Optional. */
+  hoverTest?(bx: number, by: number, bitmapWidth: number, bitmapHeight: number, padding?: RenderPadding): number;
   /** Set the currently hovered index. Returns true if the value changed. Optional. */
   setHoverIndex?(index: number): boolean;
   /** Display name of a layer carried in the data (a radar polygon's `label`). Optional. */
@@ -285,6 +288,8 @@ export interface BaseSeriesRenderer {
   getLastValue?(): number | null;
   /** Nearest data point to a given time, or null. Optional. */
   getDataAtTime?(time: number, interval: number, opts?: HoverLookupOptions): TimePoint | OHLCData | BandPoint | null;
+  /** The point under the pointer, for a series that hovers by position (scatter). The tooltip reads it before {@link getDataAtTime}. */
+  getHoveredData?(): TimePoint | null;
 
   /**
    * For multi-layer renderers: nearest data point per visible layer at `time`.
@@ -418,7 +423,7 @@ export interface BaseSeriesRenderer {
  * pinned to layer 0 (see {@link BaseMultiLayerSeries}).
  */
 export interface TimeSeriesRenderer extends BaseSeriesRenderer {
-  readonly kind: 'candlestick' | 'line' | 'bar' | 'band' | 'depth' | (string & {});
+  readonly kind: 'candlestick' | 'line' | 'bar' | 'band' | 'depth' | 'scatter' | (string & {});
 
   /** Earliest/latest sample time across all owned layers, or null when empty. */
   getTimeBounds(): { first: number; last: number } | null;

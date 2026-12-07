@@ -11,9 +11,10 @@ import { PieSeriesDef } from './pie';
 import { RadarSeriesDef } from './radar';
 import { RadialProgressSeriesDef } from './radial-progress';
 import { SankeySeriesDef } from './sankey';
+import { ScatterSeriesDef } from './scatter';
 
 /**
- * Register the twelve built-in series so the string form
+ * Register the thirteen built-in series so the string form
  * `chart.addSeries('line', …)` resolves. Call it once at startup.
  *
  * Importing this helper pulls every renderer into the bundle — hosts that
@@ -33,4 +34,5 @@ export function registerBuiltinSeries(): void {
   registerSeriesDefinition(RadialProgressSeriesDef);
   registerSeriesDefinition(RadarSeriesDef);
   registerSeriesDefinition(HistogramSeriesDef);
+  registerSeriesDefinition(ScatterSeriesDef);
 }

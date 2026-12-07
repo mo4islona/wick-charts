@@ -108,6 +108,8 @@ import type {
   RadarSeriesOptions,
   RadialProgressSeriesOptions,
   SankeySeriesOptions,
+  ScatterPointInput,
+  ScatterSeriesOptions,
   SeriesType,
   TimePoint,
   TimePointInput,
@@ -421,7 +423,8 @@ type SeriesPointInput =
   | XBandPointInput
   | DepthBookDelta
   | number
-  | HistogramBin;
+  | HistogramBin
+  | ScatterPointInput;
 
 /** Internal bookkeeping for a registered marker. `time` is normalized to epoch ms; `shape`/`pulse` carry resolved defaults. */
 interface MarkerEntry {
@@ -1244,6 +1247,10 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     options?: Partial<
       HistogramSeriesOptions & { layers?: number; id?: string; label?: string; labels?: (string | undefined)[] }
     >,
+  ): string;
+  addSeries(
+    type: 'scatter',
+    options?: Partial<ScatterSeriesOptions & { id?: string; label?: string; scale?: string }>,
   ): string;
   addSeries<O>(
     def: SeriesDefinition<O>,
@@ -2342,6 +2349,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
       | Partial<RadialProgressSeriesOptions>
       | Partial<RadarSeriesOptions>
       | Partial<HistogramSeriesOptions>
+      | Partial<ScatterSeriesOptions>
     ) & { scale?: string },
   ): void {
     const entry = this.#series.find((s) => s.id === id);
@@ -2919,6 +2927,33 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     if (!entry) return null;
 
     return entry.renderer.getDataAtTime?.(time, this.#snapInterval(), this.#hoverLookup()) ?? null;
+  }
+
+  /**
+   * Whether the series hovers by position (scatter): its tooltip row is the
+   * marker under the pointer ({@link getHoveredData}), not the point nearest
+   * the hover time.
+   */
+  hoversByPosition(seriesId: string): boolean {
+    const entry = this.#series.find((s) => s.id === seriesId);
+
+    return entry?.renderer.getHoveredData !== undefined;
+  }
+
+  /** Whether a visible series that hovers by position has a marker under the pointer. */
+  #markerHovered(): boolean {
+    for (const entry of this.#series) {
+      if (entry.visible && entry.renderer.getHoveredData?.() != null) return true;
+    }
+
+    return false;
+  }
+
+  /** The marker under the pointer on a series that hovers by position, else `null`. */
+  getHoveredData(seriesId: string): TimePoint | null {
+    const entry = this.#series.find((s) => s.id === seriesId);
+
+    return entry?.renderer.getHoveredData?.() ?? null;
   }
 
   /**
@@ -3910,6 +3945,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
       bottom: vpad.bottom * size.verticalPixelRatio,
     };
     let changed = false;
+    // A time series' hovered point is a tooltip row (a scatter marker), so the snapshots go stale with it.
+    let snapshotsStale = false;
     let hovered: SeriesHoverInfo | null = null;
     for (const entry of this.#series) {
       if (!entry.renderer.hitTest || !entry.renderer.setHoverIndex) continue;
@@ -3917,10 +3954,14 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
       if (pos) {
         const bx = (pos.mediaX - this.plotLeft) * size.horizontalPixelRatio;
         const by = pos.mediaY * size.verticalPixelRatio;
-        index = entry.renderer.hitTest(bx, by, size.bitmap.width, size.bitmap.height, padding);
+        const { width, height } = size.bitmap;
+        index = entry.renderer.hoverTest
+          ? entry.renderer.hoverTest(bx, by, width, height, padding)
+          : entry.renderer.hitTest(bx, by, width, height, padding);
       }
       if (entry.renderer.setHoverIndex(index)) {
         changed = true;
+        if (isTimeSeriesRenderer(entry.renderer)) snapshotsStale = true;
       }
       if (index >= 0 && !hovered) {
         hovered = { seriesId: entry.id, index, info: entry.renderer.getHoverInfo?.(this.#theme) ?? null };
@@ -3933,6 +3974,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
       this.#lastSeriesHover = hovered;
       this.emit('seriesHover', hovered);
     }
+
+    if (snapshotsStale) this.#bumpOverlayVersion();
 
     this.#syncHoverBand();
   }
@@ -6024,10 +6067,13 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
       const ovpad = this.#padding;
       const overlayPadding = { top: ovpad.top, bottom: ovpad.bottom };
       const overlayState = this.getAnimationState();
+      // A hovered marker has its own halo: the dots of other series next to it are noise.
+      const markerHovered = this.#markerHovered();
       for (const entry of this.#series) {
         if (!entry.visible) continue;
 
         const scaleId = this.#scaleIdOf(entry);
+        const dotsHidden = markerHovered && entry.renderer.getHoveredData === undefined;
         entry.renderer.drawOverlay?.({
           scope,
           timeScale: this.timeScale,
@@ -6036,7 +6082,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
           // Overlays only snap the crosshair dots with it.
           dataInterval: this.#snapInterval(),
           padding: overlayPadding,
-          crosshair: this.#crosshairPos,
+          crosshair: dotsHidden ? null : this.#crosshairPos,
           edgeStrip,
           state: scaleId === undefined ? overlayState : this.#scaleAnimationState(overlayState, scaleId),
           seriesId: entry.id,

@@ -55,6 +55,15 @@ const SKETCHES = {
       <path d="M2 25.5h44" strokeWidth="1" />
     </>
   ),
+  scatter: (
+    <>
+      <circle cx="8" cy="18" r="2.5" fill="currentColor" fillOpacity="0.25" strokeWidth="1" />
+      <circle cx="17" cy="10" r="5" fill="currentColor" fillOpacity="0.25" strokeWidth="1" />
+      <circle cx="27" cy="17" r="3.5" fill="currentColor" fillOpacity="0.25" strokeWidth="1" />
+      <circle cx="38" cy="8" r="2" fill="currentColor" fillOpacity="0.25" strokeWidth="1" />
+      <circle cx="40" cy="20" r="4" fill="currentColor" fillOpacity="0.25" strokeWidth="1" />
+    </>
+  ),
   'bar-grouped': (
     <>
       <path d="M4 25V12M9 25V6M18 25V15M23 25V9M32 25V10M37 25V4" strokeWidth="4" strokeLinecap="butt" />

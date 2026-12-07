@@ -1,8 +1,9 @@
 import type { ChartInstance } from './chart';
 import type { LayerSnapshot } from './series/types';
-import type { BandPoint, HistogramBinPoint, OHLCData, TimePoint } from './types';
+import type { BandPoint, HistogramBinPoint, OHLCData, ScatterCluster, TimePoint } from './types';
 import {
   type TooltipFormatter,
+  formatSignificant,
   formatTooltipNumber,
   formatTooltipValue,
   formatWholeTooltipValue,
@@ -41,6 +42,8 @@ export interface SeriesSnapshot {
   readonly share?: number;
   /** On a candle row, whether the chart draws the candle in its rising colours (`colorBy` applied). */
   readonly rising?: boolean;
+  /** The marker under the pointer (scatter), not the point nearest the hover time. The header names its time. */
+  readonly pointed?: boolean;
 }
 
 /** Sort order applied to a snapshot list by the helper. */
@@ -100,6 +103,29 @@ function layerPoint(layer: LayerSnapshot): TimePoint | BandPoint | HistogramBinP
   return point;
 }
 
+/** A string field a point carries for itself (a scatter point's `label` / `color`), else `undefined`. */
+function ownString(point: SeriesPoint, field: 'label' | 'color'): string | undefined {
+  const value = (point as unknown as Record<string, unknown>)[field];
+
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** The `size` of a scatter point, or `null` for any other point and a point with no finite size. */
+export function scatterPointSize(point: unknown): number | null {
+  if (typeof point !== 'object' || point === null || !('size' in point)) return null;
+
+  const size = (point as { size: unknown }).size;
+
+  return typeof size === 'number' && Number.isFinite(size) ? size : null;
+}
+
+/** Whether a point is a scatter cluster: several overlapped markers merged into one. */
+export function isScatterCluster(point: unknown): point is ScatterCluster {
+  if (typeof point !== 'object' || point === null) return false;
+
+  return 'count' in point && 'points' in point && 'minValue' in point && 'maxValue' in point;
+}
+
 /** Whether a point is a histogram bin. */
 export function isHistogramBinPoint(point: unknown): point is HistogramBinPoint {
   if (typeof point !== 'object' || point === null) return false;
@@ -152,6 +178,7 @@ function freezeSnapshot(s: {
   color: string;
   share?: number;
   rising?: boolean;
+  pointed?: boolean;
 }): SeriesSnapshot {
   // Deep-freeze: without cloning `data`, callers with `snapshot.data.close = X`
   // would mutate the chart's internal store directly.
@@ -165,6 +192,7 @@ function freezeSnapshot(s: {
     color: s.color,
     ...(s.share === undefined ? {} : { share: s.share }),
     ...(s.rising === undefined ? {} : { rising: s.rising }),
+    ...(s.pointed === true ? { pointed: true } : {}),
   };
 
   return Object.freeze(frozen);
@@ -226,18 +254,20 @@ export function buildHoverSnapshots(chart: ChartInstance, args: BuildHoverSnapsh
     }
 
     // A gap has no reading to show — leave its row out instead of printing 0.
-    const d = chart.getDataAtTime(id, args.time);
+    const pointed = chart.hoversByPosition(id);
+    const d = pointed ? chart.getHoveredData(id) : chart.getDataAtTime(id, args.time);
     if (!d || isGapPoint(d)) continue;
 
     out.push(
       freezeSnapshot({
         id,
         seriesId: id,
-        label: chart.getSeriesLabel(id),
+        label: ownString(d, 'label') ?? chart.getSeriesLabel(id),
         data: d,
         // At the hovered value: a sign- or threshold-colored series names this point's color.
-        color: chart.getSeriesColorAt(id, pointValue(d)) ?? '#888',
+        color: ownString(d, 'color') ?? chart.getSeriesColorAt(id, pointValue(d)) ?? '#888',
         rising: candleRising(chart, id, d),
+        pointed,
       }),
     );
   }
@@ -256,8 +286,12 @@ interface HeaderArgs {
 
 const DAY = 86_400_000;
 
-/** The time of the snapshot point nearest to `time`; `time` itself when there is none. */
+/** The time of the marker under the pointer, else of the snapshot point nearest to `time`; `time` itself when there is none. */
 function nearestPointTime(time: number, snapshots: readonly SeriesSnapshot[]): number {
+  // The pointer names the marker: the time of another row's point would change the header on each move.
+  const marker = snapshots.find((snapshot) => snapshot.pointed === true);
+  if (marker !== undefined) return marker.data.time;
+
   let nearest = time;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const snapshot of snapshots) {
@@ -363,7 +397,8 @@ export function rowFormatter(
 /**
  * The value a line or bar row prints: on a percent stack its share leads, then
  * the value itself ("42.1% · 25.77M"). A histogram row prints its bin's sample
- * count and share ("128 · 12.8%").
+ * count and share ("128 · 12.8%"). A scatter row with a `size` adds it,
+ * compact ("64,250.5 · size 1.2K").
  */
 export function formatRowValue(snapshot: SeriesSnapshot, format: (value: number) => string): string {
   if (isHistogramBinPoint(snapshot.data)) {
@@ -372,7 +407,19 @@ export function formatRowValue(snapshot: SeriesSnapshot, format: (value: number)
     return `${format(snapshot.data.count)} · ${share}%`;
   }
 
+  const size = scatterPointSize(snapshot.data);
+  const sizeText = size === null ? '' : ` · size ${formatSignificant(size, { compactFrom: 1e3 })}`;
+
+  if (isScatterCluster(snapshot.data)) {
+    const { count, minValue, maxValue } = snapshot.data;
+    const range = minValue === maxValue ? format(minValue) : `${format(minValue)} – ${format(maxValue)}`;
+
+    return `×${count} · ${range}${sizeText}`;
+  }
+
   const value = format(pointValue(snapshot.data));
+  if (size !== null) return `${value}${sizeText}`;
+
   if (snapshot.share === undefined) return value;
 
   const share = Number(snapshot.share.toFixed(1));

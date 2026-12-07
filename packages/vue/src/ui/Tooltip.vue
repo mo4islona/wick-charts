@@ -5,8 +5,8 @@ import {
   type SeriesSnapshot,
   type SnapshotSort,
   type TooltipFormatter,
+  TooltipPlacer,
   buildHoverSnapshots,
-  computeTooltipPosition,
   formatRowTime,
   formatRowValue,
   formatTooltipHeader,
@@ -139,8 +139,16 @@ watchEffect((onCleanup) => {
   onCleanup(() => observer.disconnect());
 });
 
+// Keeps the side the tooltip took, so a change of width does not flip it.
+const placer = new TooltipPlacer();
+
 const floatingPos = computed<{ left: number; top: number } | null>(() => {
-  if (!crosshair.value || snapshots.value.length === 0) return null;
+  if (!crosshair.value || snapshots.value.length === 0) {
+    placer.reset();
+
+    return null;
+  }
+
   const mediaSize = chart.getMediaSize();
   const chartLeft = chart.plotLeft;
   const chartWidth = chart.getLayout().chartArea.width;
@@ -151,7 +159,7 @@ const floatingPos = computed<{ left: number; top: number } | null>(() => {
     const size = boxSize.value;
     if (!size) return { left: chartLeft, top: 0 };
 
-    return computeTooltipPosition({
+    return placer.place({
       x: crosshair.value.mediaX,
       y: crosshair.value.mediaY,
       chartLeft,
@@ -174,7 +182,7 @@ const floatingPos = computed<{ left: number; top: number } | null>(() => {
   const tooltipWidth = boxSize.value?.width ?? estimatedWidth;
   const tooltipHeight = boxSize.value?.height ?? estimatedHeight;
 
-  return computeTooltipPosition({
+  return placer.place({
     x: crosshair.value.mediaX,
     y: crosshair.value.mediaY,
     chartLeft,

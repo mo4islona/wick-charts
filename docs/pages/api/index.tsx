@@ -25,6 +25,7 @@ const ROUTE_TO_COMPONENT: Record<string, string> = {
   'api/radial-progress-series': 'RadialProgressSeries',
   'api/radar-series': 'RadarSeries',
   'api/histogram-series': 'HistogramSeries',
+  'api/scatter-series': 'ScatterSeries',
   'api/sparkline': 'Sparkline',
   // container & overlays
   'api/chart-container': 'ChartContainer',

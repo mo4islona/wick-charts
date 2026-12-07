@@ -88,6 +88,7 @@ const CHART_SKETCHES: Partial<Record<Route, SketchName>> = {
   'charts/gauge': 'gauge',
   'charts/radar': 'radar',
   'charts/histogram': 'histogram',
+  'charts/scatter': 'scatter',
   'charts/sparkline': 'sparkline',
 };
 

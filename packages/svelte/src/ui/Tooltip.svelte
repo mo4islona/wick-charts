@@ -8,8 +8,8 @@ import type {
   TooltipFormatter,
 } from '@wick-charts/core';
 import {
+  TooltipPlacer,
   buildHoverSnapshots,
-  computeTooltipPosition,
   formatRowTime,
   formatRowValue,
   formatTooltipHeader,
@@ -146,8 +146,16 @@ function observeResize(node: HTMLDivElement) {
   };
 }
 
+// Keeps the side the tooltip took, so a change of width does not flip it.
+const placer = new TooltipPlacer();
+
 $: floatingPos = (() => {
-  if (!crosshair || !chart || !mediaSize || snapshots.length === 0) return null;
+  if (!crosshair || !chart || !mediaSize || snapshots.length === 0) {
+    placer.reset();
+
+    return null;
+  }
+
   const chartLeft = chart.plotLeft;
   const chartWidth = chart.getLayout().chartArea.width;
   const chartHeight = mediaSize.height - chart.xAxisHeight;
@@ -156,7 +164,7 @@ $: floatingPos = (() => {
     // Custom slot content has no size to estimate, so the box stays hidden until it is measured.
     if (!boxSize) return { left: chartLeft, top: 0 };
 
-    return computeTooltipPosition({
+    return placer.place({
       x: crosshair.mediaX,
       y: crosshair.mediaY,
       chartLeft,
@@ -179,7 +187,7 @@ $: floatingPos = (() => {
   const tooltipWidth = boxSize?.width ?? estimatedWidth;
   const tooltipHeight = boxSize?.height ?? estimatedHeight;
 
-  return computeTooltipPosition({
+  return placer.place({
     x: crosshair.mediaX,
     y: crosshair.mediaY,
     chartLeft,
