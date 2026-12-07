@@ -2468,6 +2468,223 @@
         }
       ]
     },
+    "ScatterSeries": {
+      "kind": "chart",
+      "file": "packages/react/src/ScatterSeries.tsx",
+      "alias": null,
+      "description": "",
+      "props": [
+        {
+          "name": "data",
+          "type": "ScatterData",
+          "optional": false,
+          "defaultValue": null,
+          "deprecated": null,
+          "description": "Markers to draw — a flat `{ time, value, size?, color?, shape?, label? }[]`,\nor `{ label, color?, data }` to name the series and set its color (a\nfunction color paints each point by value). Several points can share a\n`time`. Time accepts ms or `Date`.",
+          "see": []
+        },
+        {
+          "name": "options",
+          "type": "Partial<ScatterSeriesOptions>",
+          "optional": true,
+          "defaultValue": null,
+          "deprecated": null,
+          "description": "Visual options override — radius range, shape, opacity, outline, entrance / intro / smoothing.",
+          "see": [],
+          "nested": {
+            "name": "ScatterSeriesOptions",
+            "props": [
+              {
+                "name": "radius",
+                "type": "number | { min?: number; max?: number }",
+                "optional": true,
+                "defaultValue": "{ min: 3, max: 16 }",
+                "deprecated": null,
+                "description": "Marker radius in CSS pixels. A number draws every marker at that radius\nand ignores `size`. `{ min, max }` maps `size` to the radius on an\narea-proportional (square-root) scale: `maxSize` gets `max`, and no\nmarker is smaller than `min`. Default: `{ min: 3, max: 16 }`.",
+                "see": [],
+                "nested": {
+                  "name": "",
+                  "props": [
+                    {
+                      "name": "min",
+                      "type": "number",
+                      "optional": true,
+                      "defaultValue": null,
+                      "deprecated": null,
+                      "description": "",
+                      "see": []
+                    },
+                    {
+                      "name": "max",
+                      "type": "number",
+                      "optional": true,
+                      "defaultValue": null,
+                      "deprecated": null,
+                      "description": "",
+                      "see": []
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "maxSize",
+                "type": "number",
+                "optional": true,
+                "defaultValue": "the largest `size` in the data",
+                "deprecated": null,
+                "description": "The `size` that maps to `radius.max`; a larger size is clamped. Default: the largest `size` in the data.",
+                "see": []
+              },
+              {
+                "name": "shape",
+                "type": "ScatterShape",
+                "optional": true,
+                "defaultValue": "'circle'",
+                "deprecated": null,
+                "description": "Marker shape of points with no own `shape`. Default: `'circle'`.",
+                "see": []
+              },
+              {
+                "name": "color",
+                "type": "string",
+                "optional": true,
+                "defaultValue": "the next color of the theme's `seriesColors`",
+                "deprecated": null,
+                "description": "Color of points with no own `color`. Default: the next color of the theme's `seriesColors`.",
+                "see": []
+              },
+              {
+                "name": "fillOpacity",
+                "type": "number",
+                "optional": true,
+                "defaultValue": "0.3",
+                "deprecated": null,
+                "description": "Fill opacity in `[0, 1]`, so overlapped markers stay readable. Default: `0.3`.",
+                "see": []
+              },
+              {
+                "name": "stroke",
+                "type": "{ width?: number; color?: string; }",
+                "optional": true,
+                "defaultValue": "{ width: 1 }",
+                "deprecated": null,
+                "description": "Marker outline. Default: `{ width: 1 }` in the marker color.",
+                "see": [],
+                "nested": {
+                  "name": "",
+                  "props": [
+                    {
+                      "name": "width",
+                      "type": "number",
+                      "optional": true,
+                      "defaultValue": "1",
+                      "deprecated": null,
+                      "description": "Outline width in CSS pixels. `0` draws no outline. Default: `1`.",
+                      "see": []
+                    },
+                    {
+                      "name": "color",
+                      "type": "string",
+                      "optional": true,
+                      "defaultValue": "the marker color",
+                      "deprecated": null,
+                      "description": "Outline color of every marker. Default: the marker color.",
+                      "see": []
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "entryMs",
+                "type": "number | false",
+                "optional": true,
+                "defaultValue": "300",
+                "deprecated": null,
+                "description": "Scale-in and fade of an appended point, in milliseconds. Default: `300`.\n`false` or `0` disables it. A chart-level `animations.series.scatter: false`\nwins over this field.",
+                "see": []
+              },
+              {
+                "name": "introMs",
+                "type": "number | false",
+                "optional": true,
+                "defaultValue": "500",
+                "deprecated": null,
+                "description": "Initial-load reveal: markers pop in, in a left-to-right wave. The value\nis the per-marker duration; the full reveal lasts ~2×. Default: `500`.\n`false` or `0` disables it. Skipped under `prefers-reduced-motion`.",
+                "see": []
+              },
+              {
+                "name": "smoothMs",
+                "type": "number | false",
+                "optional": true,
+                "defaultValue": "250",
+                "deprecated": null,
+                "description": "How long the last point takes to move to its new value and size on `updateLastPoint`. Default: `250` ms. `0` or `false` snaps.",
+                "see": []
+              },
+              {
+                "name": "clusterMs",
+                "type": "number | false",
+                "optional": true,
+                "defaultValue": "300",
+                "deprecated": null,
+                "description": "Fold and unfold of clusters on a zoom: markers fly into the cluster they\nmerge into and out of the one they split from. Default: `300` ms. `0`\nor `false` snaps. Skipped under `prefers-reduced-motion`.",
+                "see": []
+              },
+              {
+                "name": "cluster",
+                "type": "boolean | ScatterClusterOptions",
+                "optional": true,
+                "defaultValue": "true",
+                "deprecated": null,
+                "description": "Merge markers that overlap on screen into one cluster, with the count\ninside. A zoom in splits them again. `false` draws every marker.\nDefault: `true`, by color and shape.",
+                "see": [],
+                "nested": {
+                  "name": "ScatterClusterOptions",
+                  "props": [
+                    {
+                      "name": "key",
+                      "type": "(point: ScatterPoint) => string",
+                      "optional": true,
+                      "defaultValue": "the marker's color and shape",
+                      "deprecated": null,
+                      "description": "Markers merge only when the key is equal. Default: the marker's color and shape, so buys and sells stay apart.",
+                      "see": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": true,
+          "defaultValue": null,
+          "deprecated": null,
+          "description": "Stable series ID — same value across remounts.",
+          "see": []
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "optional": true,
+          "defaultValue": "true",
+          "deprecated": null,
+          "description": "Show/hide the series without unmounting it — excludes it from the Y-range fit and tooltip/legend. Default `true`. Live.",
+          "see": []
+        },
+        {
+          "name": "scale",
+          "type": "string",
+          "optional": true,
+          "defaultValue": "the default scale",
+          "deprecated": null,
+          "description": "Named Y scale from the container's `scales` — autoscales on its own, sharing the time axis. Default: the default scale. Live.",
+          "see": []
+        }
+      ]
+    },
     "Sparkline": {
       "kind": "chart",
       "file": "packages/react/src/ui/Sparkline.tsx",
@@ -5121,7 +5338,7 @@
               },
               {
                 "name": "series",
-                "type": "false | { line?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; pulse?: AnimationTime; }; candlestick?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; bar?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; histogram?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; band?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; pie?: | false | { entry?: AnimationTime; update?: AnimationTime; }; heatmap?: | false | { entry?: AnimationTime; update?: AnimationTime; }; depth?: | false | { intro?: AnimationTime; update?: AnimationTime; }; sankey?: | false | { entry?: AnimationTime; update?: AnimationTime; }; gauge?: | false | { entry?: AnimationTime; update?: AnimationTime; }; radialProgress?: | false | { entry?: AnimationTime; update?: AnimationTime; }; radar?: | false | { entry?: AnimationTime; update?: AnimationTime; }; }",
+                "type": "false | { line?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; pulse?: AnimationTime; }; candlestick?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; bar?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; histogram?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; band?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; }; scatter?: | false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; cluster?: AnimationTime; }; pie?: | false | { entry?: AnimationTime; update?: AnimationTime; }; heatmap?: | false | { entry?: AnimationTime; update?: AnimationTime; }; depth?: | false | { intro?: AnimationTime; update?: AnimationTime; }; sankey?: | false | { entry?: AnimationTime; update?: AnimationTime; }; gauge?: | false | { entry?: AnimationTime; update?: AnimationTime; }; radialProgress?: | false | { entry?: AnimationTime; update?: AnimationTime; }; radar?: | false | { entry?: AnimationTime; update?: AnimationTime; }; }",
                 "optional": true,
                 "defaultValue": null,
                 "deprecated": null,
@@ -5339,6 +5556,56 @@
                             "defaultValue": "250ms",
                             "deprecated": null,
                             "description": "Edge chase duration on `updateLastPoint`. `false` / `0`\nsnaps to the target instantly.",
+                            "see": []
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "scatter",
+                      "type": "false | { entry?: AnimationTime; intro?: AnimationTime; smooth?: AnimationTime; cluster?: AnimationTime; }",
+                      "optional": true,
+                      "defaultValue": null,
+                      "deprecated": null,
+                      "description": "Scatter tweens. `false` disables the pop-in intro, the entrance\nof appended points, the ease of the last point and the cluster\nfold and unfold.",
+                      "see": [],
+                      "nested": {
+                        "name": "",
+                        "props": [
+                          {
+                            "name": "entry",
+                            "type": "AnimationTime",
+                            "optional": true,
+                            "defaultValue": "300ms",
+                            "deprecated": null,
+                            "description": "Scale-in and fade of an appended point.",
+                            "see": []
+                          },
+                          {
+                            "name": "intro",
+                            "type": "AnimationTime",
+                            "optional": true,
+                            "defaultValue": "500ms",
+                            "deprecated": null,
+                            "description": "Initial-load pop-in, left to right. The value is the\nper-marker duration; the full reveal lasts ~2×.",
+                            "see": []
+                          },
+                          {
+                            "name": "smooth",
+                            "type": "AnimationTime",
+                            "optional": true,
+                            "defaultValue": "250ms",
+                            "deprecated": null,
+                            "description": "Ease of the last point to its new value and size on\n`updateLastPoint`.",
+                            "see": []
+                          },
+                          {
+                            "name": "cluster",
+                            "type": "AnimationTime",
+                            "optional": true,
+                            "defaultValue": "300ms",
+                            "deprecated": null,
+                            "description": "Markers fly into the cluster they merge into, and out of\nthe cluster they split from.",
                             "see": []
                           }
                         ]

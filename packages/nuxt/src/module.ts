@@ -28,6 +28,7 @@ const COMPONENTS = [
   'RadarSeries',
   'RadialProgressSeries',
   'SankeySeries',
+  'ScatterSeries',
   'Crosshair',
   'HeatmapTooltip',
   'InfoBar',

@@ -156,6 +156,13 @@ export type {
   SankeySeriesOptions,
   SankeySeriesRenderer,
   ScaleTickArgs,
+  ScatterCluster,
+  ScatterClusterOptions,
+  ScatterData,
+  ScatterPoint,
+  ScatterPointInput,
+  ScatterSeriesOptions,
+  ScatterShape,
   SeriesCreateEnv,
   SeriesDefinition,
   SeriesDescription,
@@ -232,6 +239,7 @@ export {
   RadarSeriesDef,
   RadialProgressSeriesDef,
   SankeySeriesDef,
+  ScatterSeriesDef,
   XScale,
   YScale,
   andromeda,
@@ -277,6 +285,7 @@ export {
   hollowCandle,
   isDarkBg,
   isHistogramBinPoint,
+  isScatterCluster,
   isTimeSeriesRenderer,
   lastPointOnly,
   lavenderMist,
@@ -381,6 +390,7 @@ export type {
   ReferenceLineProps,
   SankeySeriesProps,
   SankeyTooltipProps,
+  ScatterSeriesProps,
   TimeRegionProps,
   TitleProps,
   TooltipProps,
@@ -391,6 +401,7 @@ export type {
 export { default as RadarSeries } from './RadarSeries.svelte';
 export { default as RadialProgressSeries } from './RadialProgressSeries.svelte';
 export { default as SankeySeries } from './SankeySeries.svelte';
+export { default as ScatterSeries } from './ScatterSeries.svelte';
 export {
   createCrosshairPosition,
   createLastYValue,

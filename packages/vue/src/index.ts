@@ -156,6 +156,13 @@ export type {
   SankeySeriesOptions,
   SankeySeriesRenderer,
   ScaleTickArgs,
+  ScatterCluster,
+  ScatterClusterOptions,
+  ScatterData,
+  ScatterPoint,
+  ScatterPointInput,
+  ScatterSeriesOptions,
+  ScatterShape,
   SeriesCreateEnv,
   SeriesDefinition,
   SeriesDescription,
@@ -232,6 +239,7 @@ export {
   RadarSeriesDef,
   RadialProgressSeriesDef,
   SankeySeriesDef,
+  ScatterSeriesDef,
   XScale,
   YScale,
   andromeda,
@@ -277,6 +285,7 @@ export {
   hollowCandle,
   isDarkBg,
   isHistogramBinPoint,
+  isScatterCluster,
   isTimeSeriesRenderer,
   lastPointOnly,
   lavenderMist,
@@ -371,10 +380,12 @@ export type {
   RadarSeriesProps,
   RadialProgressSeriesProps,
   SankeySeriesProps,
+  ScatterSeriesProps,
 } from './props';
 export { default as RadarSeries } from './RadarSeries.vue';
 export { default as RadialProgressSeries } from './RadialProgressSeries.vue';
 export { default as SankeySeries } from './SankeySeries.vue';
+export { default as ScatterSeries } from './ScatterSeries.vue';
 export { default as Crosshair } from './ui/Crosshair.vue';
 export { default as HeatmapTooltip } from './ui/HeatmapTooltip.vue';
 export { default as InfoBar } from './ui/InfoBar.vue';

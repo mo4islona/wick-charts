@@ -113,6 +113,11 @@ const CURATED: Partial<Record<Route, RouteMeta>> = {
     description:
       'Canvas histograms of raw samples on a numeric axis: automatic or fixed binning, count, percent or density, overlaid distributions, quantile lines and bins that ease as samples stream in.',
   },
+  'charts/scatter': {
+    title: 'Scatter & Bubble Charts for React, Vue & Svelte — Wick Charts',
+    description:
+      'Canvas scatter and bubble markers on a time axis: trades sized by volume over candles, per-point color, shape and label, a tooltip on the marker under the pointer and markers that pop in as points stream.',
+  },
   'charts/radar': {
     title: 'Radar Charts for React, Vue & Svelte — Wick Charts',
     description:
@@ -188,6 +193,8 @@ const API_SUMMARIES: Partial<Record<Route, string>> = {
     'Gauge series — one value on an arc between min and max, with zones, an arc or needle style, a center label and a glide on update.',
   'api/histogram-series':
     'Histogram series — raw samples binned into contiguous bars, or bins counted already, with count, percent or density heights, overlaid layers, quantile lines and a tooltip with the bin range, count and share.',
+  'api/scatter-series':
+    'Scatter series — markers at (time, value) with a per-point size on an area-proportional scale, color, shape and label, several points per time, hover on the marker and an entrance for appended points.',
   'api/radar-series':
     'Radar series — axes plus one filled polygon per compared series on a shared scale, with a polygon or circle web, ring values, hover focus and morphing updates.',
   'api/radial-progress-series':

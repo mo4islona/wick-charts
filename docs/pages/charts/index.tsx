@@ -19,6 +19,7 @@ import { LinePage } from '../LinePage';
 import { PiePage } from '../PiePage';
 import { RadarPage } from '../RadarPage';
 import { SankeyPage } from '../SankeyPage';
+import { ScatterPage } from '../ScatterPage';
 import { SparklinePage } from '../SparklinePage';
 
 const CHARTS: Record<string, FC<{ theme: ChartTheme }>> = {
@@ -33,6 +34,7 @@ const CHARTS: Record<string, FC<{ theme: ChartTheme }>> = {
   'charts/gauge': GaugePage,
   'charts/radar': RadarPage,
   'charts/histogram': HistogramPage,
+  'charts/scatter': ScatterPage,
   'charts/sparkline': SparklinePage,
 };
 

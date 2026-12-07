@@ -63,7 +63,7 @@ export const EMPTY_SYNC_STATE: SeriesSyncState = { len: 0, firstTime: null, last
 const BULK_THRESHOLD = 20;
 
 /** Field-wise equality for one data point — every key except `time` compares by strict equality; the X key normalizes first so a `Date` and its equivalent ms number still match. */
-function pointEquals<T extends InputPoint>(a: T, b: T): boolean {
+export function pointEquals<T extends InputPoint>(a: T, b: T): boolean {
   if (keyOf(a) !== keyOf(b)) return false;
 
   const aKeys = Object.keys(a) as (keyof T)[];

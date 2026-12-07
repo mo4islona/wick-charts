@@ -75,6 +75,15 @@ export const DEFAULT_BAND_SMOOTH = DEFAULT_SERIES_SMOOTH;
 /** Band initial-load reveal — per-element wave duration; the full intro lasts ~2×. */
 export const DEFAULT_BAND_INTRO = DEFAULT_SERIES_INTRO;
 
+/** Scatter scale-in and fade of an appended point. */
+export const DEFAULT_SCATTER_ENTRY = 300;
+/** Scatter ease of the last point to its new value and size. */
+export const DEFAULT_SCATTER_SMOOTH = DEFAULT_SERIES_SMOOTH;
+/** Scatter initial-load pop-in — per-marker wave duration; the full intro lasts ~2×. */
+export const DEFAULT_SCATTER_INTRO = DEFAULT_SERIES_INTRO;
+/** Scatter cluster fold and unfold on a zoom. */
+export const DEFAULT_SCATTER_CLUSTER = 300;
+
 /** Pie initial-load slice sweep — total clockwise unfurl duration on first seed. */
 export const DEFAULT_PIE_ENTRY = 600;
 /** Pie slice resize on a data update. */
@@ -196,7 +205,7 @@ export const DEFAULT_GRID_MS = 400;
  * - `axis.ticks` — axis tick label cross-fade.
  * - `toggle` — series visibility (alpha fade + Y re-fit, locked to one
  *   duration so they finish on the same frame).
- * - `series.{line,candlestick,bar,band,pie,heatmap,depth,sankey,gauge,radialProgress,radar,histogram}` — per-series-type data tweens.
+ * - `series.{line,candlestick,bar,band,pie,heatmap,depth,sankey,gauge,radialProgress,radar,histogram,scatter}` — per-series-type data tweens.
  *
  * Top-level `false` disables every animation category. `axis: false`
  * disables both axes and ticks. `axis.y: false` / `axis.x: false` disables
@@ -477,6 +486,42 @@ export interface AnimationsConfig {
               smooth?: AnimationTime;
             };
         /**
+         * Scatter tweens. `false` disables the pop-in intro, the entrance
+         * of appended points, the ease of the last point and the cluster
+         * fold and unfold.
+         */
+        scatter?:
+          | false
+          | {
+              /**
+               * Scale-in and fade of an appended point.
+               *
+               * @default {@link DEFAULT_SCATTER_ENTRY}
+               */
+              entry?: AnimationTime;
+              /**
+               * Initial-load pop-in, left to right. The value is the
+               * per-marker duration; the full reveal lasts ~2×.
+               *
+               * @default {@link DEFAULT_SCATTER_INTRO}
+               */
+              intro?: AnimationTime;
+              /**
+               * Ease of the last point to its new value and size on
+               * `updateLastPoint`.
+               *
+               * @default {@link DEFAULT_SCATTER_SMOOTH}
+               */
+              smooth?: AnimationTime;
+              /**
+               * Markers fly into the cluster they merge into, and out of
+               * the cluster they split from.
+               *
+               * @default {@link DEFAULT_SCATTER_CLUSTER}
+               */
+              cluster?: AnimationTime;
+            };
+        /**
          * Pie segment entry/update tweens. `false` disables the slice
          * entry sweep and the slice resize.
          */
@@ -663,6 +708,7 @@ export interface ResolvedSeriesAnimations {
   radialProgress: { entryMs: number; updateMs: number };
   radar: { entryMs: number; updateMs: number };
   histogram: { entryMs: number; smoothMs: number; introMs: number };
+  scatter: { entryMs: number; smoothMs: number; introMs: number; clusterMs: number };
 }
 
 const ZERO_SERIES_ANIMATIONS: ResolvedSeriesAnimations = {
@@ -678,6 +724,7 @@ const ZERO_SERIES_ANIMATIONS: ResolvedSeriesAnimations = {
   radialProgress: { entryMs: 0, updateMs: 0 },
   radar: { entryMs: 0, updateMs: 0 },
   histogram: { entryMs: 0, smoothMs: 0, introMs: 0 },
+  scatter: { entryMs: 0, smoothMs: 0, introMs: 0, clusterMs: 0 },
 };
 
 /**
@@ -885,6 +932,12 @@ export class AnimationConfig {
       return { entryMs, smoothMs, introMs };
     }
 
+    if (kind === 'scatter') {
+      const { entryMs, smoothMs, introMs, clusterMs } = this.series.scatter;
+
+      return { entryMs, smoothMs, introMs, clusterMs };
+    }
+
     // A custom series kind owns its own option defaults — chart-level
     // `animations.series.*` only names the built-ins.
     return {};
@@ -975,6 +1028,7 @@ export class AnimationConfig {
     if (entryMs === 0) out.entryMs = 0;
     if (smoothMs === 0) out.smoothMs = 0;
     if (introMs === 0) out.introMs = 0;
+    if (kind === 'scatter' && this.series.scatter.clusterMs === 0) out.clusterMs = 0;
 
     return out;
   }
@@ -985,6 +1039,7 @@ export class AnimationConfig {
     if (kind === 'bar') return this.series.bar;
     if (kind === 'band') return this.series.band;
     if (kind === 'histogram') return this.series.histogram;
+    if (kind === 'scatter') return this.series.scatter;
 
     return null;
   }
@@ -1005,6 +1060,7 @@ function resolveSeriesAnimations(raw: AnimationsConfig['series'] | undefined): R
   const rawGauge = raw?.gauge;
   const rawRadialProgress = raw?.radialProgress;
   const rawRadar = raw?.radar;
+  const rawScatter = raw?.scatter;
 
   const line =
     rawLine === false
@@ -1108,5 +1164,29 @@ function resolveSeriesAnimations(raw: AnimationsConfig['series'] | undefined): R
           updateMs: resolveAnimationTime(rawRadar?.update, DEFAULT_RADAR_UPDATE),
         };
 
-  return { line, candlestick, bar, band, pie, heatmap, depth, sankey, gauge, radialProgress, radar, histogram };
+  const scatter =
+    rawScatter === false
+      ? { entryMs: 0, smoothMs: 0, introMs: 0, clusterMs: 0 }
+      : {
+          entryMs: resolveAnimationTime(rawScatter?.entry, DEFAULT_SCATTER_ENTRY),
+          smoothMs: resolveAnimationTime(rawScatter?.smooth, DEFAULT_SCATTER_SMOOTH),
+          introMs: resolveAnimationTime(rawScatter?.intro, DEFAULT_SCATTER_INTRO),
+          clusterMs: resolveAnimationTime(rawScatter?.cluster, DEFAULT_SCATTER_CLUSTER),
+        };
+
+  return {
+    line,
+    candlestick,
+    bar,
+    band,
+    pie,
+    heatmap,
+    depth,
+    sankey,
+    gauge,
+    radialProgress,
+    radar,
+    histogram,
+    scatter,
+  };
 }
