@@ -245,6 +245,8 @@ onMounted(async () => {
   if (onEdgeReachedAtMount) options.onEdgeReached = onEdgeReachedAtMount;
   if (props.animations !== undefined) options.animations = props.animations;
   seedFadeOption(options);
+  // `<Crosshair />` shows the crosshair lines and the series hover dots.
+  options.crosshair = 'component';
   chart.value = new ChartInstance(containerRef.value, options);
   subscribeDeclarativeEvents(chart.value);
   trackHeaderRight(chart.value);
@@ -344,6 +346,7 @@ watch(
     if (onEdgeReachedAtMount) opts.onEdgeReached = onEdgeReachedAtMount;
     if (next !== undefined) opts.animations = next;
     seedFadeOption(opts);
+    opts.crosshair = 'component';
     chart.value = new ChartInstance(containerRef.value, opts);
     subscribeDeclarativeEvents(chart.value);
     trackHeaderRight(chart.value);

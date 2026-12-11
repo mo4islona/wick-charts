@@ -1,5 +1,29 @@
 # Migration guide
 
+## 0.9 → 0.10
+
+### Breaking: `<Crosshair />` owns the crosshair lines
+
+The crosshair lines and the hover dots of line, band and depth series now
+show only while a `<Crosshair />` is mounted. Before, the chart drew them on
+every hover and `<Crosshair />` added only the axis labels, so a chart could
+not turn them off.
+
+A chart that needs the lines mounts `<Crosshair />`:
+
+```tsx
+<ChartContainer>
+  <LineSeries data={data} />
+  <Crosshair />
+  <Tooltip />
+</ChartContainer>
+```
+
+The tooltip and the other hover highlights do not change. A `ChartInstance`
+made directly keeps the old behavior. Its new `crosshair: 'component'` option
+gives the container behavior, and `chart.attachCrosshair()` attaches a
+crosshair component of your own.
+
 ## 0.8 → 0.9
 
 Version 0.9 adds candle styles. They are built on a wider `candlePainter`,

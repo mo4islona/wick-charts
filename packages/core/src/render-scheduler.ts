@@ -2,6 +2,8 @@ export type RenderCallback = (timestamp: DOMHighResTimeStamp) => void;
 
 export class RenderScheduler {
   private dirty = false;
+  /** A destroyed scheduler queues no frame: a late `markDirty` must not keep a dead chart alive. */
+  private destroyed = false;
   private rafId: number | null = null;
   private readonly callback: RenderCallback;
   private readonly onVisibilityChange: (() => void) | null = null;
@@ -25,7 +27,7 @@ export class RenderScheduler {
   }
 
   markDirty(): void {
-    if (this.dirty) return;
+    if (this.dirty || this.destroyed) return;
     this.dirty = true;
 
     if (typeof document !== 'undefined' && document.hidden) return; // re-armed on visibilitychange
@@ -53,6 +55,7 @@ export class RenderScheduler {
   };
 
   destroy(): void {
+    this.destroyed = true;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

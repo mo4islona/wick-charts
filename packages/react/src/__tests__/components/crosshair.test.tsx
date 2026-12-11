@@ -1,6 +1,9 @@
+import type { ReactElement } from 'react';
+
 import { act } from '@testing-library/react';
+import { ChartInstance } from '@wick-charts/core';
 import { Crosshair, LineSeries } from '@wick-charts/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mountChart } from '../helpers/mount-chart';
 
@@ -28,12 +31,73 @@ function getCrosshairBadges(mounted: ReturnType<typeof mountChart>): HTMLElement
   );
 }
 
+/** Count the crosshair attaches and detaches of every chart. */
+function spyAttach(): { attach: ReturnType<typeof vi.fn>; detach: ReturnType<typeof vi.fn> } {
+  const original = ChartInstance.prototype.attachCrosshair;
+  const attach = vi.fn();
+  const detach = vi.fn();
+  vi.spyOn(ChartInstance.prototype, 'attachCrosshair').mockImplementation(function (this: ChartInstance) {
+    attach();
+    const off = original.call(this);
+
+    return () => {
+      detach();
+      off();
+    };
+  });
+
+  return { attach, detach };
+}
+
 describe('<Crosshair>', () => {
   let mounted: ReturnType<typeof mountChart> | null = null;
 
   afterEach(() => {
     mounted?.unmount();
     mounted = null;
+    vi.restoreAllMocks();
+  });
+
+  it('attaches to the chart while mounted, so the chart draws the crosshair lines', () => {
+    const { attach, detach } = spyAttach();
+    mounted = mountChart(
+      <>
+        <LineSeries data={DATA} />
+        <Crosshair />
+      </>,
+      { width: 400, height: 240 },
+    );
+    expect(attach).toHaveBeenCalledTimes(1);
+
+    mounted.unmount();
+    mounted = null;
+    expect(detach).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the crosshair lines on a hover only when it is mounted', () => {
+    /** The dashed hairlines of a hover, as the overlay canvas records them. */
+    const hairlines = (children: ReactElement): number => {
+      mounted = mountChart(children, { width: 400, height: 240 });
+      mounted.flushScheduler();
+      mounted.overlaySpy.reset();
+      mounted.dispatchMouse('mousemove', { clientX: 200, clientY: 120 }, mounted.overlayCanvas);
+      mounted.flushScheduler();
+      const dashes = mounted.overlaySpy.callsOf('setLineDash');
+      mounted.unmount();
+      mounted = null;
+
+      return dashes.filter((call) => Array.isArray(call.args[0]) && call.args[0].length > 0).length;
+    };
+
+    expect(
+      hairlines(
+        <>
+          <LineSeries data={DATA} />
+          <Crosshair />
+        </>,
+      ),
+    ).toBeGreaterThan(0);
+    expect(hairlines(<LineSeries data={DATA} />)).toBe(0);
   });
 
   it('renders nothing before any pointer interaction (null position branch)', () => {

@@ -2175,7 +2175,7 @@ export class LineRenderer extends BaseMultiLayerSeries<TimePoint> {
     const pulsePhase = pulseMs > 0 ? (performance.now() / (pulseMs * 2 * Math.PI)) % 1 : 0;
 
     // Crosshair nearest-point dots
-    if (crosshair) {
+    if (crosshair && ctx.crosshairDots !== false) {
       const stacking = this.options.stacking;
       const r = 4 * size.horizontalPixelRatio;
       // The same lookup as the tooltip row, so the dot sits on the point the row names.

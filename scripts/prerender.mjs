@@ -46,6 +46,13 @@ function startServer() {
   return new Promise((res) => server.listen(PORT, () => res(server)));
 }
 
+// Puppeteer counts the requests itself: a page that keeps the main thread busy (a live
+// 50K-marker demo on a runner with no GPU) never gets Chrome's own `networkidle0` signal.
+async function openPage(page, url) {
+  await page.goto(url, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForNetworkIdle({ idleTime: 500, timeout: 60000 });
+}
+
 // One Chromium tab → fully-rendered HTML for a route. Aborts the npm-registry
 // version probe (slow, irrelevant) so the page reaches network-idle quickly.
 // Dark color scheme is emulated so every frozen page matches the dark default
@@ -60,7 +67,7 @@ async function snapshot(browser, route) {
     return req.continue();
   });
 
-  await page.goto(ORIGIN + routePath(route), { waitUntil: 'networkidle0', timeout: 60000 });
+  await openPage(page, ORIGIN + routePath(route));
   // Wait for the client to (re-)render this exact route — not just any route —
   // so a reused SPA-fallback shell can't be snapshotted as a stale page.
   // waitForFunction polls per animation frame, so it reliably catches the
@@ -89,7 +96,7 @@ async function readAppGlobals(browser) {
     return req.continue();
   });
 
-  await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle0', timeout: 60000 });
+  await openPage(page, `${ORIGIN}/`);
   await page.waitForFunction(() => document.documentElement.getAttribute('data-prerender-route') !== null, {
     timeout: 30000,
   });

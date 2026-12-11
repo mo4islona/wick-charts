@@ -117,3 +117,26 @@ describe('RenderScheduler', () => {
     expect(cb).not.toHaveBeenCalled();
   });
 });
+
+describe('RenderScheduler.destroy', () => {
+  let raf: ReturnType<typeof installRaf>;
+
+  beforeEach(() => {
+    raf = installRaf();
+  });
+
+  afterEach(() => {
+    raf.uninstall();
+  });
+
+  it('queues no frame for a markDirty after destroy', () => {
+    const callback = vi.fn();
+    const scheduler = new RenderScheduler(callback);
+    scheduler.destroy();
+
+    scheduler.markDirty();
+
+    expect(raf.pending()).toBe(0);
+    expect(callback).not.toHaveBeenCalled();
+  });
+});

@@ -64,6 +64,11 @@ export interface OverlayRenderContext {
   /** Current crosshair position, or null when none. */
   crosshair: { mediaX: number; mediaY: number; time: number; y: number } | null;
   /**
+   * Whether to draw the hover dots on the crosshair. `false` while the chart
+   * shows no crosshair (see the `crosshair` chart option). Default `true`.
+   */
+  crosshairDots?: boolean;
+  /**
    * The strip past the pane's right edge that the overlay clip opens under a
    * Y-axis column, in pane-local bitmap px: a dot reaching into it should be
    * gone by its end, where the clip stops. Absent or `null` without one.

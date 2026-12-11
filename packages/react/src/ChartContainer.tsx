@@ -480,6 +480,8 @@ export function ChartContainer({
       if (fade.left !== undefined) seed.left = fade.left;
       options.fade = seed;
     }
+    // `<Crosshair />` shows the crosshair lines and the series hover dots.
+    options.crosshair = 'component';
     chartRef.current = new ChartInstance(containerRef.current, options);
     onReadyRef.current?.(chartRef.current);
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { HistogramSeries, Tooltip, XAxis, YAxis } from "@wick-charts/svelte";
+	import { Crosshair, HistogramSeries, Tooltip, XAxis, YAxis } from "@wick-charts/svelte";
 	import { onMount } from "svelte";
 
 	import * as Card from "$lib/registry/ui/card/index.js";
@@ -54,6 +54,7 @@
 	<Card.Content>
 		<WickChart class="aspect-auto h-[250px]" {axis}>
 			<HistogramSeries data={samples} options={histogramOptions} />
+			<Crosshair />
 			<Tooltip />
 			<YAxis />
 			<XAxis />

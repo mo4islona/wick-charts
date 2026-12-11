@@ -1,4 +1,4 @@
-import { CandlestickSeries } from '@wick-charts/react';
+import { CandlestickSeries, Crosshair } from '@wick-charts/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { CanvasRecorder, RecordedCall } from '../../../../core/src/testing/recording-context';
@@ -46,7 +46,13 @@ describe('crosshair edge melt', () => {
   }
 
   it('overruns the pane floor and tapers toward the time-axis labels', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { width: 800, height: 400 });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { width: 800, height: 400 },
+    );
 
     mounted.overlaySpy.reset();
     showCrosshair(mounted.chart);
@@ -68,7 +74,13 @@ describe('crosshair edge melt', () => {
   });
 
   it('rides under the Y-axis column through the shared right-fade ramp', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { width: 800, height: 400 });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { width: 800, height: 400 },
+    );
 
     mounted.overlaySpy.reset();
     showCrosshair(mounted.chart);
@@ -80,7 +92,13 @@ describe('crosshair edge melt', () => {
   });
 
   it('melts under a configured top fade zone too', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { width: 800, height: 400, fade: { top: 80 } });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { width: 800, height: 400, fade: { top: 80 } },
+    );
 
     mounted.overlaySpy.reset();
     showCrosshair(mounted.chart);
@@ -91,7 +109,13 @@ describe('crosshair edge melt', () => {
   });
 
   it('fade={false} keeps the floor taper but drops the X masks', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { width: 800, height: 400, fade: false });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { width: 800, height: 400, fade: false },
+    );
 
     mounted.overlaySpy.reset();
     showCrosshair(mounted.chart);
@@ -108,7 +132,13 @@ describe('crosshair edge melt', () => {
   });
 
   it('a pointer parked over an axis strip keeps only the in-pane hairline', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { width: 800, height: 400 });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { width: 800, height: 400 },
+    );
 
     // Over the time-axis row: the vertical line still points at its time
     // label, the horizontal line has no in-pane anchor and is skipped.

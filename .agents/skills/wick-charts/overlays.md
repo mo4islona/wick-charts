@@ -8,7 +8,7 @@ Overlays are children of `ChartContainer`. Their props are in the installed type
 | `InfoBar` | `{ snapshots, time, isHover }` | Values of every series: at the cursor, else at the last point |
 | `Tooltip` | `{ snapshots, time }` | Floating tooltip near the cursor, hover only |
 | `Legend` | `{ items }` | Series list below (or right of) the plot; a click toggles a series |
-| `Crosshair` | — | Cursor lines with labels on the axes |
+| `Crosshair` | — | Cursor lines, the series hover dots and labels on the axes. With no `Crosshair`, the chart draws none of them |
 | `YAxis` | — | Y ticks; `scale="id"` for a named scale |
 | `XAxis` (alias `TimeAxis`) | — | X ticks for any `axis.x.type` |
 | `YLabel` | `{ value, y, bgColor, isLive, direction, format, opacity }` | Badge with the last value of a series, and a dashed line |

@@ -1,4 +1,4 @@
-import { type DepthLevel, DepthSeries, Tooltip } from '@wick-charts/react';
+import { Crosshair, type DepthLevel, DepthSeries, Tooltip } from '@wick-charts/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { mountChart } from '../helpers/mount-chart';
@@ -68,6 +68,7 @@ describe('<DepthSeries>', () => {
     mounted = mountChart(
       <>
         <DepthSeries bids={BIDS} asks={ASKS} />
+        <Crosshair />
         <Tooltip />
       </>,
       NUMERIC,

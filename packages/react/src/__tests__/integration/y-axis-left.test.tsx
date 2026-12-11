@@ -145,7 +145,13 @@ describe('left Y axis', () => {
   });
 
   it('maps the pointer through the offset pane', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { axis: leftAxis });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { axis: leftAxis },
+    );
 
     mounted.overlaySpy.reset();
     mounted.dispatchMouse('mousemove', { clientX: 300, clientY: 200 }, mounted.overlayCanvas);
@@ -164,7 +170,13 @@ describe('left Y axis', () => {
   });
 
   it('a pointer over the left axis column keeps only the horizontal hairline', () => {
-    mounted = mountPinnedAxisChart(<CandlestickSeries data={data} />, { axis: leftAxis });
+    mounted = mountPinnedAxisChart(
+      <>
+        <CandlestickSeries data={data} />
+        <Crosshair />
+      </>,
+      { axis: leftAxis },
+    );
 
     mounted.overlaySpy.reset();
     mounted.dispatchMouse('mousemove', { clientX: 20, clientY: 200 }, mounted.overlayCanvas);

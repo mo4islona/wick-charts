@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react"
 
-import { HistogramSeries, Tooltip, XAxis, YAxis } from "@wick-charts/react"
+import {
+  Crosshair,
+  HistogramSeries,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "@wick-charts/react"
 
 import {
   Card,
@@ -69,6 +75,7 @@ export function ChartHistogram() {
       <CardContent>
         <WickChart axis={axis} className="aspect-auto h-[250px]">
           <HistogramSeries data={samples} options={histogramOptions} />
+          <Crosshair />
           <Tooltip />
           <YAxis />
           <XAxis />
