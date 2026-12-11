@@ -1,6 +1,13 @@
 "use client"
 
-import { BarSeries, Legend, Tooltip, XAxis, YAxis } from "@wick-charts/react"
+import {
+  BarSeries,
+  Crosshair,
+  Legend,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "@wick-charts/react"
 
 import {
   Card,
@@ -55,6 +62,7 @@ export function ChartBarGrouped() {
           <BarSeries data={layers} options={{ stacking: "off" }} />
           <XAxis />
           <YAxis />
+          <Crosshair />
           <Tooltip format={formatCount} />
           <Legend />
         </WickChart>

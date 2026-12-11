@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { ChartInstance as ChartClass } from '@wick-charts/core';
 import {
   ChartContainer,
   type ChartInstance,
@@ -103,6 +104,24 @@ function mountCrosshair(
   };
 }
 
+/** Count the crosshair attaches and detaches of every chart. */
+function spyAttach(): { attach: ReturnType<typeof vi.fn>; detach: ReturnType<typeof vi.fn> } {
+  const original = ChartClass.prototype.attachCrosshair;
+  const attach = vi.fn();
+  const detach = vi.fn();
+  vi.spyOn(ChartClass.prototype, 'attachCrosshair').mockImplementation(function (this: ChartClass) {
+    attach();
+    const off = original.call(this);
+
+    return () => {
+      detach();
+      off();
+    };
+  });
+
+  return { attach, detach };
+}
+
 describe('Vue <Crosshair>', () => {
   let host: HTMLElement;
   let restore: () => void;
@@ -119,6 +138,16 @@ describe('Vue <Crosshair>', () => {
     host.remove();
     uninstallRaf();
     vi.restoreAllMocks();
+  });
+
+  it('attaches to the chart while mounted, so the chart draws the crosshair lines', async () => {
+    const { attach, detach } = spyAttach();
+    const { wrapper } = mountCrosshair(host);
+    await settle();
+    expect(attach).toHaveBeenCalledTimes(1);
+
+    wrapper.unmount();
+    expect(detach).toHaveBeenCalledTimes(1);
   });
 
   it('formats the time pill at the resolved tick interval, not the raw data interval', async () => {

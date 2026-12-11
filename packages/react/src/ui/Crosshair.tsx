@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useEffect } from 'react';
 
 import { useChartInstance } from '../context';
 import { useCrosshairPosition, useOverlayVersion } from '../store-bridge';
@@ -10,6 +10,8 @@ export function Crosshair() {
   const position = useCrosshairPosition(chart);
   // A formatter or scale change re-labels a still crosshair.
   useOverlayVersion(chart);
+  // The chart draws the crosshair lines and the series hover dots only while this is mounted.
+  useEffect(() => chart.attachCrosshair(), [chart]);
 
   if (!position) return null;
 

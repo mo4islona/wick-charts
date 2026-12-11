@@ -109,6 +109,13 @@ export interface ChartOptions {
   /** Enable zoom, pan, and crosshair interactions. Defaults to true. */
   interactive?: boolean;
   /**
+   * When the chart draws the crosshair lines and the series hover dots.
+   * `'always'` (default): on every hover. `'component'`: only while a crosshair
+   * component is attached with `chart.attachCrosshair()`. The framework
+   * containers set `'component'`, so `<Crosshair />` shows and hides them.
+   */
+  crosshair?: 'always' | 'component';
+  /**
    * Keep the chart readable without pixels. Default `true`: the main canvas gets
    * `role="img"` and an `aria-label` summary, and a visually hidden element holds
    * the full `describe()` text (with its issues outside production builds).

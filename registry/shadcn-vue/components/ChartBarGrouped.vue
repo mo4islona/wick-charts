@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { BarSeries, Legend, Tooltip, XAxis, YAxis } from "@wick-charts/vue"
+import {
+  BarSeries,
+  Crosshair,
+  Legend,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "@wick-charts/vue"
 
 import {
   Card,
@@ -54,6 +61,7 @@ const layers = [
         <BarSeries :data="layers" :options="barOptions" />
         <XAxis />
         <YAxis />
+        <Crosshair />
         <Tooltip :format="formatCount" />
         <Legend />
       </WickChart>

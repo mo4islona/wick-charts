@@ -1107,7 +1107,7 @@ export class BandRenderer implements TimeSeriesRenderer {
     this.#tick(performance.now());
 
     const { crosshair, scope } = ctx;
-    if (crosshair === null) return;
+    if (crosshair === null || ctx.crosshairDots === false) return;
 
     const { context, horizontalPixelRatio } = scope;
     const radius = 3 * horizontalPixelRatio;

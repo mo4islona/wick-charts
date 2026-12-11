@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { ChartInstance, CrosshairPosition, YAxisPosition } from '@wick-charts/core';
-import { onDestroy } from 'svelte';
+import { onDestroy, onMount } from 'svelte';
+import { get } from 'svelte/store';
 
 import { axisLabelCover } from '../axis-label-cover.js';
 import { getChartContext } from '../context.js';
@@ -33,6 +34,10 @@ $: {
     overlayUnsub = () => chart.off('overlayChange', handler);
   }
 }
+
+// The chart draws the crosshair lines and the series hover dots only while this is mounted.
+// A new chart remounts the container's slot, so one attach per mount is enough.
+onMount(() => get(chartStore)?.attachCrosshair());
 
 onDestroy(() => {
   unsubscribe?.();

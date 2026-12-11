@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { HistogramSeries, Tooltip, XAxis, YAxis } from "@wick-charts/vue"
+import {
+  Crosshair,
+  HistogramSeries,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "@wick-charts/vue"
 import { onBeforeUnmount, onMounted, shallowRef } from "vue"
 
 import {
@@ -64,6 +70,7 @@ onBeforeUnmount(() => clearInterval(timer))
     <CardContent>
       <WickChart :axis="axis" class="aspect-auto h-[250px]">
         <HistogramSeries :data="samples" :options="histogramOptions" />
+        <Crosshair />
         <Tooltip />
         <YAxis />
         <XAxis />

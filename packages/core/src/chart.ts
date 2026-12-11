@@ -650,6 +650,9 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
   #dataInterval = 60_000;
   /** Current crosshair position, null when cursor is outside the chart. */
   #crosshairPos: CrosshairPosition | null = null;
+  #crosshairMode: 'always' | 'component' = 'always';
+  /** Crosshair components attached now. */
+  #crosshairAttached = 0;
   /**
    * What the crosshair is anchored to, deciding which half of the position
    * survives a viewport move (see {@link #syncCrosshairToViewport}):
@@ -1051,6 +1054,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     this.on('viewportChange', markAccessibleText);
     this.#canvasManager.on('resize', markAccessibleText);
     this.#accessibility.markDirty();
+
+    this.#crosshairMode = options?.crosshair ?? 'always';
 
     const interactive = options?.interactive !== false;
     this.#interactions = interactive
@@ -2767,6 +2772,31 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
 
   getCrosshairPosition(): CrosshairPosition | null {
     return this.#crosshairPos;
+  }
+
+  /**
+   * Attach a crosshair component. With the `crosshair: 'component'` option, the
+   * chart draws the crosshair lines and the series hover dots only while one
+   * is attached. Returns the function that detaches it.
+   */
+  attachCrosshair(): () => void {
+    this.#crosshairAttached++;
+    this.#overlayScheduler.markDirty();
+
+    let attached = true;
+
+    return () => {
+      if (!attached) return;
+
+      attached = false;
+      this.#crosshairAttached--;
+      this.#overlayScheduler.markDirty();
+    };
+  }
+
+  /** Whether the overlay draws the crosshair lines and the series hover dots. */
+  #crosshairShown(): boolean {
+    return this.#crosshairMode === 'always' || this.#crosshairAttached > 0;
   }
 
   /**
@@ -6050,7 +6080,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
       // coordinates, which have no meaning on a pie and would just obscure
       // the disk. Must paint while the layer is otherwise empty: the melt
       // masks inside erase every pixel already on the layer.
-      if (this.#crosshairPos && this.#hasTimeSeries()) {
+      const crosshairShown = this.#crosshairShown();
+      if (this.#crosshairPos && crosshairShown && this.#hasTimeSeries()) {
         this.#drawCrosshair({ scope, chartBitmapWidth, chartBitmapHeight });
       }
 
@@ -6082,7 +6113,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
           // Overlays only snap the crosshair dots with it.
           dataInterval: this.#snapInterval(),
           padding: overlayPadding,
-          crosshair: dotsHidden ? null : this.#crosshairPos,
+          crosshair: this.#crosshairPos,
+          crosshairDots: crosshairShown && !dotsHidden,
           edgeStrip,
           state: scaleId === undefined ? overlayState : this.#scaleAnimationState(overlayState, scaleId),
           seriesId: entry.id,

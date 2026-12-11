@@ -1,5 +1,5 @@
 import { cleanup, render } from '@testing-library/svelte';
-import type { ChartInstance } from '@wick-charts/core';
+import { ChartInstance } from '@wick-charts/core';
 import { catppuccin, oneDarkPro } from '@wick-charts/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,24 @@ function mountHarness(data = lineData): { chart: () => ChartInstance; container:
   };
 }
 
+/** Count the crosshair attaches and detaches of every chart. */
+function spyAttach(): { attach: ReturnType<typeof vi.fn>; detach: ReturnType<typeof vi.fn> } {
+  const original = ChartInstance.prototype.attachCrosshair;
+  const attach = vi.fn();
+  const detach = vi.fn();
+  vi.spyOn(ChartInstance.prototype, 'attachCrosshair').mockImplementation(function (this: ChartInstance) {
+    attach();
+    const off = original.call(this);
+
+    return () => {
+      detach();
+      off();
+    };
+  });
+
+  return { attach, detach };
+}
+
 describe('Svelte <Crosshair>', () => {
   let restore: () => void;
 
@@ -93,6 +111,16 @@ describe('Svelte <Crosshair>', () => {
     cleanup();
     restore();
     vi.restoreAllMocks();
+  });
+
+  it('attaches to the chart while mounted, so the chart draws the crosshair lines', async () => {
+    const { attach, detach } = spyAttach();
+    mountHarness();
+    await settle();
+    expect(attach).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    expect(detach).toHaveBeenCalledTimes(1);
   });
 
   it('formats the time pill at the resolved tick interval, not the raw data interval (V1)', async () => {

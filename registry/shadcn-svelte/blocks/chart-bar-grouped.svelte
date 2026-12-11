@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BarSeries, Legend, Tooltip, XAxis, YAxis } from "@wick-charts/svelte";
+	import { BarSeries, Crosshair, Legend, Tooltip, XAxis, YAxis } from "@wick-charts/svelte";
 
 	import * as Card from "$lib/registry/ui/card/index.js";
 	import { WickChart } from "$lib/registry/ui/wick-chart/index.js";
@@ -40,6 +40,7 @@
 			<BarSeries data={layers} options={barOptions} />
 			<XAxis />
 			<YAxis />
+			<Crosshair />
 			<Tooltip format={formatCount} />
 			<Legend />
 		</WickChart>

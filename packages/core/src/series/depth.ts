@@ -968,7 +968,8 @@ export class DepthRenderer implements TimeSeriesRenderer {
       this.#drawHighlight({ ctx, frame, hover: this.#hover });
     }
 
-    if (hovered === null) return;
+    // The glow is the hover; the dot belongs to the crosshair.
+    if (hovered === null || ctx.crosshairDots === false) return;
 
     // Pinned to the wall's side of mid, as #traceWall pins a level fading across it.
     const dotPrice = hovered.side === BIDS ? Math.min(hovered.level, frame.mid) : Math.max(hovered.level, frame.mid);

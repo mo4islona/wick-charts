@@ -19,6 +19,13 @@ const onOverlayChange = () => {
 onMounted(() => chart.on('overlayChange', onOverlayChange));
 onUnmounted(() => chart.off('overlayChange', onOverlayChange));
 
+// The chart draws the crosshair lines and the series hover dots only while this is mounted.
+let detachCrosshair: (() => void) | null = null;
+onMounted(() => {
+  detachCrosshair = chart.attachCrosshair();
+});
+onUnmounted(() => detachCrosshair?.());
+
 const theme = computed(() => {
   void bump.value;
 

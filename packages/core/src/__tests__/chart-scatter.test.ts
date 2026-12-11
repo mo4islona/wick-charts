@@ -95,15 +95,17 @@ describe('ChartInstance — scatter series', () => {
     chart.setSeriesData(id, TRADES);
     raf.flush(10);
     const overlay = vi.spyOn(LineRenderer.prototype, 'drawOverlay');
-    const lastCrosshair = () => overlay.mock.lastCall?.[0].crosshair;
+    const lastDots = () => overlay.mock.lastCall?.[0].crosshairDots;
 
     hover({ time: T0 + 4 * MINUTE, value: 105 });
     raf.flush(2);
-    expect(lastCrosshair()).not.toBeNull();
+    expect(lastDots()).toBe(true);
 
     hover({ time: T0 + 4 * MINUTE, value: 100 });
     raf.flush(2);
-    expect(lastCrosshair()).toBeNull();
+    expect(lastDots()).toBe(false);
+    // The line keeps the position for its own hover.
+    expect(overlay.mock.lastCall?.[0].crosshair).not.toBeNull();
   });
 
   it('lists a hovered cluster as one row with its count, range and total size', () => {
