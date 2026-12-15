@@ -124,6 +124,40 @@ describe('IntroWave', () => {
     }
   });
 
+  it('positionAt inverts progressAt, and is open-ended past the wave', () => {
+    const wave = new IntroWave();
+    wave.arm(500);
+    expect(wave.positionAt(0.5)).toBe(Number.NEGATIVE_INFINITY);
+
+    wave.tick(1000);
+    wave.tick(1400);
+    for (const progress of [0.1, 0.5, 0.9]) {
+      const position = wave.positionAt(progress);
+      expect(position).toBeGreaterThan(0);
+      expect(position).toBeLessThan(1);
+      expect(wave.progressAt(position)).toBeCloseTo(progress, 9);
+    }
+
+    // 900 ms in, even the right edge is past 1 %.
+    wave.tick(1900);
+    expect(wave.positionAt(0.01)).toBe(Number.POSITIVE_INFINITY);
+
+    // 50 ms in, even the left edge is short of 99 %.
+    const early = new IntroWave();
+    early.arm(500);
+    early.tick(1000);
+    early.tick(1050);
+    expect(early.positionAt(0.99)).toBe(Number.NEGATIVE_INFINITY);
+    // At 0 it is the wave front: 50 of 500 ms in.
+    expect(early.positionAt(0)).toBeCloseTo(0.1, 9);
+
+    // At the start nothing has started, also left of the view.
+    const start = new IntroWave();
+    start.arm(500);
+    start.tick(1000);
+    expect(start.positionAt(0)).toBe(Number.NEGATIVE_INFINITY);
+  });
+
   it('respects prefers-reduced-motion — arm becomes a no-op', () => {
     globalThis.matchMedia = reducedMotionStub;
 
