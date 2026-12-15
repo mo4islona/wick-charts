@@ -52,6 +52,13 @@ export interface PathCache {
   chunks: PathBatch[][];
   /** The chunks joined into one path per batch, `null` after a chunk changed: one fill keeps the union, so overlaps across a chunk bound do not add alpha. */
   merged: PathBatch[] | null;
+  /** The place of each batch in `merged`, by {@link batchKey}; only while intro paths use it. */
+  ranks: Map<string, number> | null;
+  /**
+   * Intro paths at a share of the full radius, per time strip and level. Each one
+   * also holds the markers of the next strips that reach into its strip.
+   */
+  levels: Map<number, PathBatch[]>;
 }
 
 /** One path per color and shape with every chunk's subpaths in it. */
@@ -64,6 +71,38 @@ export function mergeChunks(chunks: readonly PathBatch[][]): PathBatch[] {
   }
 
   return merged.batches;
+}
+
+export function batchKey(color: string, shape: ScatterShape): string {
+  return `${shape}|${color}`;
+}
+
+/** The place of each batch in `merged`, so other paths of the same cloud can fill in the same order. */
+export function rankBatches(merged: readonly PathBatch[]): Map<string, number> {
+  const ranks = new Map<string, number>();
+  for (let i = 0; i < merged.length; i++) {
+    ranks.set(batchKey(merged[i].color, merged[i].shape), i);
+  }
+
+  return ranks;
+}
+
+export function sameRanks(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
+  if (a.size !== b.size) return false;
+
+  for (const [key, rank] of a) {
+    if (b.get(key) !== rank) return false;
+  }
+
+  return true;
+}
+
+/** Sort `batches` into the order of `ranks`: overlaps of two colors then stack the same in every fill. */
+export function sortByRank(args: { batches: PathBatch[]; ranks: ReadonlyMap<string, number> }): void {
+  const { batches, ranks } = args;
+  const rank = (batch: PathBatch): number => ranks.get(batchKey(batch.color, batch.shape)) ?? ranks.size;
+
+  batches.sort((a, b) => rank(a) - rank(b));
 }
 
 /** The chunks a time span touches, as `[first, last]`, or `null` when it misses the cache. */
@@ -147,7 +186,7 @@ export class PathBatches {
     const last = this.#last;
     if (last !== null && last.color === color && last.shape === shape) return last.path;
 
-    const key = `${shape}|${color}`;
+    const key = batchKey(color, shape);
     let batch = this.#byKey.get(key);
     if (batch === undefined) {
       batch = { color, shape, path: new Path2D() };

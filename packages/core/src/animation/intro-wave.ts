@@ -82,6 +82,25 @@ export class IntroWave {
     return easeOutCubic(p);
   }
 
+  /**
+   * The inverse of {@link progressAt}: the position in `[0, 1)` left of which
+   * every element has reached `progress`, in `[0, 1)`; for `0`, the wave
+   * front. `-Infinity` when no element has, `Infinity` when all have.
+   */
+  positionAt(progress: number): number {
+    if (this.#done) return Number.POSITIVE_INFINITY;
+    if (this.#startTime === null) return Number.NEGATIVE_INFINITY;
+
+    // The inverse of easeOutCubic.
+    const raw = 1 - Math.cbrt(1 - progress);
+    const position = (this.#now - this.#startTime) / this.#durationMs - raw;
+    // An element left of the view waves as one at `0`: at `0` none has passed `progress`.
+    if (position <= 0) return Number.NEGATIVE_INFINITY;
+    if (position >= 1) return Number.POSITIVE_INFINITY;
+
+    return position;
+  }
+
   /** Eased reveal-front position in `[0, 1]` across the full wave window. */
   sweep(): number {
     if (this.#done) return 1;

@@ -3,9 +3,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { logScale } from '../../scales/log-scale';
 import { ScatterRenderer } from '../../series/scatter';
 import { isScatterCluster } from '../../snapshots';
+import type { RecordedCall } from '../../testing/recording-context';
 import { buildRenderContext } from '../helpers/render-context';
 
 const STILL = { introMs: 0, entryMs: 0, smoothMs: 0 } as const;
+
+/** A clock the renderer reads, and motion allowed: the test setup reports reduced motion. */
+function motionClock(): { advance: (ms: number) => void } {
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.spyOn(globalThis, 'matchMedia').mockImplementation(
+    (query: string) => ({ matches: false, media: query }) as unknown as MediaQueryList,
+  );
+
+  return {
+    advance: (ms) => {
+      now += ms;
+    },
+  };
+}
 
 /** The radius of every arc drawn, in call order. */
 function arcRadii(calls: readonly { method: string; args: readonly unknown[] }[]): number[] {
@@ -532,21 +548,6 @@ describe('ScatterRenderer cluster transitions', () => {
     { time: 51, value: 50 },
   ];
 
-  /** A clock the renderer reads, and motion allowed: the test setup reports reduced motion. */
-  function motionClock(): { advance: (ms: number) => void } {
-    let now = 1000;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    vi.spyOn(globalThis, 'matchMedia').mockImplementation(
-      (query: string) => ({ matches: false, media: query }) as unknown as MediaQueryList,
-    );
-
-    return {
-      advance: (ms) => {
-        now += ms;
-      },
-    };
-  }
-
   it('hits a marker where it draws while it flies', () => {
     motionClock();
     const renderer = new ScatterRenderer({ ...STILL, radius: 5, clusterMs: 300 });
@@ -710,8 +711,12 @@ describe('ScatterRenderer path cache', () => {
   /** Counts the markers traced into paths: the recorder only sees the context. */
   class FakePath {
     static traced = 0;
+    /** The x of each subpath start: the center of a triangle. */
+    readonly starts: number[] = [];
 
-    moveTo(): void {}
+    moveTo(x: number): void {
+      this.starts.push(x);
+    }
     lineTo(): void {}
     closePath(): void {}
     rect(): void {}
@@ -728,6 +733,17 @@ describe('ScatterRenderer path cache', () => {
     renderer.setData(CLOUD);
 
     return renderer;
+  }
+
+  /** The fills of each intro clip, in order. */
+  function fillsPerClip(calls: readonly RecordedCall[]): RecordedCall[][] {
+    const groups: RecordedCall[][] = [];
+    for (const call of calls) {
+      if (call.method === 'clip') groups.push([]);
+      if (call.method === 'fill' && groups.length > 0) groups[groups.length - 1].push(call);
+    }
+
+    return groups;
   }
 
   afterEach(() => {
@@ -810,6 +826,191 @@ describe('ScatterRenderer path cache', () => {
     renderer.render(buildRenderContext().ctx);
 
     expect(FakePath.traced - 3000).toBeLessThan(3000 / 4);
+  });
+
+  it('draws the intro of a large cloud from cached paths, each traced once', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const clock = motionClock();
+    const renderer = new ScatterRenderer({ introMs: 400, entryMs: 0, smoothMs: 0, radius: 2, cluster: false });
+    renderer.setData(CLOUD);
+
+    const first = buildRenderContext();
+    renderer.render(first.ctx);
+    // Nothing has started yet: the first frame fills nothing.
+    expect(first.spy.countOf('fill')).toBe(0);
+
+    let arcs = 0;
+    let clips = 0;
+    const frames = 50;
+    for (let frame = 1; frame <= frames; frame++) {
+      clock.advance(16);
+      const { ctx, spy } = buildRenderContext();
+      renderer.render(ctx);
+      arcs += spy.countOf('arc');
+      clips += spy.countOf('clip');
+    }
+
+    expect(arcs).toBe(0);
+    expect(clips).toBeGreaterThan(0);
+    // The full trace, then each strip once per level with its neighbors' reach: not a trace per frame.
+    expect(FakePath.traced).toBeLessThan((3000 * frames) / 2);
+
+    clock.advance(1000);
+    const settled = buildRenderContext();
+    renderer.render(settled.ctx);
+    expect(settled.spy.countOf('clip')).toBe(0);
+    expect(settled.spy.countOf('fill')).toBe(1);
+  });
+
+  it('traces again only the intro strips an append reaches', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const clock = motionClock();
+    const renderer = new ScatterRenderer({ introMs: 400, entryMs: 0, smoothMs: 0, radius: 2, cluster: false });
+    renderer.setData(CLOUD);
+    renderer.render(buildRenderContext().ctx);
+    // Late in the wave every strip of the view is in some band.
+    clock.advance(600);
+    renderer.render(buildRenderContext().ctx);
+    renderer.render(buildRenderContext().ctx);
+    const before = FakePath.traced;
+
+    renderer.appendPoint({ time: 99.99, value: 50 });
+    renderer.render(buildRenderContext().ctx);
+
+    const retraced = FakePath.traced - before;
+    expect(retraced).toBeGreaterThan(0);
+    expect(retraced).toBeLessThan(3000 / 4);
+  });
+
+  it('draws the intro of large bubbles directly: a step per px column would show', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const clock = motionClock();
+    const renderer = new ScatterRenderer({ introMs: 400, entryMs: 0, smoothMs: 0, radius: 20, cluster: false });
+    renderer.setData(CLOUD);
+    renderer.render(buildRenderContext().ctx);
+
+    clock.advance(300);
+    const { ctx, spy } = buildRenderContext();
+    renderer.render(ctx);
+
+    expect(spy.countOf('arc')).toBeGreaterThan(0);
+    expect(spy.countOf('clip')).toBe(0);
+  });
+
+  it('fills a triangle in every intro strip its tip reaches', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const clock = motionClock();
+    const radius = 6;
+    const options = { introMs: 400, entryMs: 0, smoothMs: 0, radius, stroke: { width: 0 }, cluster: false };
+    const renderer = new ScatterRenderer({ ...options, shape: 'triangle' });
+    renderer.setData(CLOUD);
+    renderer.render(buildRenderContext().ctx);
+
+    clock.advance(400);
+    const { ctx, spy, timeScale } = buildRenderContext();
+    renderer.render(ctx);
+
+    // The triangle reaches past its radius: half its side, about 1.35 r.
+    const half = (radius * Math.sqrt((4 * Math.PI) / Math.sqrt(3))) / 2;
+    const centers = CLOUD.map((point) => timeScale.timeToBitmapXExact(point.time));
+    const rects = spy.callsOf('rect').filter((call) => call.args[1] === -1e6);
+    const groups = fillsPerClip(spy.calls);
+    expect(rects.length).toBeGreaterThan(1);
+    expect(groups).toHaveLength(rects.length);
+
+    let missing = 0;
+    for (let i = 0; i < rects.length; i++) {
+      const from = Number(rects[i].args[0]);
+      const to = from + Number(rects[i].args[2]);
+      const filled = new Set(groups[i].flatMap((call) => (call.args[0] as FakePath).starts));
+      for (const x of centers) {
+        const reaches = x + half > from && x - half < to;
+        if (reaches && !filled.has(x)) missing++;
+      }
+    }
+
+    expect(missing).toBe(0);
+  });
+
+  it('keeps the color order of the intro strips after a trim changes it', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const clock = motionClock();
+    const red = '#ff0000';
+    const blue = '#0000ff';
+    // Red comes first only by the first point; it also overlaps blue far right.
+    const data = CLOUD.map((point, i) => ({ ...point, color: i === 0 || (i > 2500 && i % 2 === 0) ? red : blue }));
+    const renderer = new ScatterRenderer({ introMs: 400, entryMs: 0, smoothMs: 0, radius: 2, cluster: false });
+    renderer.setData(data);
+    renderer.render(buildRenderContext().ctx);
+    // Late in the wave every strip of the view is in some band.
+    clock.advance(600);
+    renderer.render(buildRenderContext().ctx);
+
+    renderer.keepLast(data.length - 1);
+    clock.advance(10);
+    const { ctx, spy } = buildRenderContext();
+    renderer.render(ctx);
+
+    const orders = fillsPerClip(spy.calls)
+      .map((fills) => fills.map((call) => call.fillStyle).join(','))
+      .filter((order) => order.includes(','));
+    expect(orders.length).toBeGreaterThan(0);
+    expect(new Set(orders)).toEqual(new Set([`${blue},${red}`]));
+  });
+
+  it('draws no outline ahead of the wave front, and picks only the markers it draws', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const clock = motionClock();
+    const stroke = 8;
+    const options = { introMs: 400, entryMs: 0, smoothMs: 0, radius: 2, stroke: { width: stroke }, cluster: false };
+    const renderer = new ScatterRenderer(options);
+    renderer.setData(CLOUD);
+    renderer.render(buildRenderContext().ctx);
+
+    // Half way, on a fractional px: the front is at 400.4 px.
+    clock.advance(200.2);
+    const { ctx, spy, timeScale, yScale } = buildRenderContext();
+    renderer.render(ctx);
+    const front = (200.2 / 400) * 800;
+    const rects = spy.callsOf('rect').filter((call) => call.args[1] === -1e6);
+    const edge = rects.reduce((max, call) => Math.max(max, Number(call.args[0]) + Number(call.args[2])), -Infinity);
+
+    // A circle just ahead of the front draws at level 1 of 16, with half its stroke outside.
+    expect(edge + 2 / 16 + stroke / 2).toBeLessThanOrEqual(front);
+
+    let hits = 0;
+    for (let i = 1300; i < 1600; i++) {
+      const point = CLOUD[i];
+      const hit = renderer.hitTest(
+        timeScale.timeToBitmapXExact(point.time),
+        yScale.valueToBitmapYExact(point.value),
+        800,
+        400,
+      );
+      if (hit < 0) continue;
+
+      hits++;
+      expect(timeScale.timeToBitmapXExact(CLOUD[hit].time)).toBeLessThan(edge);
+    }
+
+    expect(hits).toBeGreaterThan(0);
+  });
+
+  it('draws a cloud with a color per point', () => {
+    vi.stubGlobal('Path2D', FakePath);
+    const count = 200_000;
+    const data = Array.from({ length: count }, (_, i) => ({
+      time: (i * 100) / count,
+      value: 10 + (i % 80),
+      color: `#${i.toString(16).padStart(6, '0')}`,
+    }));
+    const renderer = new ScatterRenderer({ ...STILL, radius: 2, cluster: false });
+    renderer.setData(data);
+    const { ctx, spy } = buildRenderContext();
+
+    renderer.render(ctx);
+
+    expect(spy.countOf('fill')).toBe(count);
   });
 
   it('draws a small cloud directly', () => {

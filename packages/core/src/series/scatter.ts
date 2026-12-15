@@ -29,13 +29,18 @@ import {
   PATH_CACHE_CHUNKS,
   PATH_CACHE_MARGIN,
   PATH_CACHE_MIN_MARKERS,
+  type PathBatch,
   PathBatches,
   type PathCache,
   anchorsOf,
+  batchKey,
   cacheTransform,
   chunksOf,
   mergeChunks,
   pathCacheSupported,
+  rankBatches,
+  sameRanks,
+  sortByRank,
 } from './scatter-paths';
 import type {
   HoverInfo,
@@ -94,6 +99,16 @@ const HOVER_STICK = 4;
 /** At least the peak of `easeOutBack` (about 1.062): an entering marker draws this much past its radius. */
 const ENTRY_OVERSHOOT = 1.07;
 
+/** A cached intro rounds the radius to this many steps: fewer show as bands on small dots, where a step is a large share of the area. */
+const MIN_INTRO_LEVELS = 16;
+/** Large bubbles take more steps, one per bitmap px, up to this many. */
+const MAX_INTRO_LEVELS = 32;
+/** The cached intro draws a marker at most this far, in bitmap px, from its outline in the direct draw. */
+const MAX_INTRO_ERROR = 1;
+/** Intro paths split each cache chunk into this many strips: a band fills its strips whole, so a narrow strip costs less. */
+const INTRO_STRIPS_PER_CHUNK = 4;
+const INTRO_STRIPS = PATH_CACHE_CHUNKS * INTRO_STRIPS_PER_CHUNK;
+
 /** A cluster smaller than this radius, in CSS px, has no count inside. */
 const MIN_COUNT_RADIUS = 8;
 const MIN_COUNT_FONT = 9;
@@ -106,6 +121,8 @@ const SQUARE_HALF = Math.sqrt(Math.PI) / 2;
 const DIAMOND_HALF = Math.sqrt(Math.PI / 2);
 const TRIANGLE_SIDE = Math.sqrt((4 * Math.PI) / Math.sqrt(3));
 const TRIANGLE_HEIGHT = (TRIANGLE_SIDE * Math.sqrt(3)) / 2;
+/** How far a marker of any shape draws left or right of its center, as a share of `r`: the triangle corner. */
+const MAX_HALF_WIDTH = Math.max(1, SQUARE_HALF, DIAMOND_HALF, TRIANGLE_SIDE / 2);
 
 /** One draw batch: every marker of one color and shape, as flat `x, y, r` triples in bitmap px. */
 interface Batch {
@@ -559,6 +576,20 @@ function toScatterPoint(input: ScatterPointInput): ScatterPoint {
   return point;
 }
 
+/** The radius steps of the cached intro for a largest radius in bitmap px. */
+function introLevels(radiusPx: number): number {
+  return Math.max(MIN_INTRO_LEVELS, Math.min(MAX_INTRO_LEVELS, Math.ceil(radiusPx)));
+}
+
+/** The time span of one intro strip: a cache chunk splits into equal strips. */
+function stripRange(args: { cache: PathCache; strip: number }): { from: number; to: number } {
+  const { cache, strip } = args;
+  const { bounds } = cache;
+  const width = (bounds[bounds.length - 1] - bounds[0]) / INTRO_STRIPS;
+
+  return { from: bounds[0] + strip * width, to: bounds[0] + (strip + 1) * width };
+}
+
 /** Trace one marker outline into the current path; the caller fills the whole batch once. */
 function traceMarker(args: { context: CanvasPath; shape: ScatterShape; x: number; y: number; r: number }): void {
   const { context, shape, x, y, r } = args;
@@ -651,6 +682,8 @@ export class ScatterRenderer implements TimeSeriesRenderer {
   readonly #ghostMarkers: FadingMarker[] = [];
   readonly #counts: CountLabel[] = [];
   #pathCache: PathCache | null = null;
+  /** The bitmap x left of which the cached intro draws its markers; `null` when it does not draw. Picking shares it. */
+  #introEdge: number | null = null;
   /** Reused by the lone hit test, so a pointer move allocates no object per point. */
   readonly #hitPlace = { x: 0, y: 0, r: 0 };
   /** Changes with any data change the cached paths cannot follow chunk by chunk. */
@@ -956,10 +989,12 @@ export class ScatterRenderer implements TimeSeriesRenderer {
   #drawCached(args: {
     context: CanvasRenderingContext2D;
     view: View;
-    frame: { now: number; bitmapHeight: number; baseAlpha: number };
+    frame: { now: number; bitmapWidth: number; bitmapHeight: number; baseAlpha: number };
   }): boolean {
     const { context, view, frame } = args;
-    const usable = pathCacheSupported() && !this.#options.cluster && !this.#introWave.active && this.#chase === null;
+    this.#introEdge = null;
+    const directIntro = this.#introWave.active && !this.#introFits({ bitmapWidth: frame.bitmapWidth, view });
+    const usable = pathCacheSupported() && !this.#options.cluster && this.#chase === null && !directIntro;
     if (!usable) {
       this.#pathCache = null;
       this.#dirtyChunks.clear();
@@ -994,11 +1029,49 @@ export class ScatterRenderer implements TimeSeriesRenderer {
     const cache = this.#pathCache;
     if (cache === null) return false;
 
-    this.#fillPaths({ context, cache, transform, frame: { baseAlpha: frame.baseAlpha, pixelRatio: view.pixelRatio } });
+    if (!this.#introWave.active) {
+      cache.levels.clear();
+      cache.ranks = null;
+    }
+
+    const merged = cache.merged ?? this.#mergeCache(cache);
+    const fill = { baseAlpha: frame.baseAlpha, pixelRatio: view.pixelRatio };
+    if (this.#introWave.active) {
+      this.#fillIntro({
+        context,
+        cache,
+        view: cacheView,
+        transform,
+        frame: { ...fill, bitmapWidth: frame.bitmapWidth },
+      });
+    } else {
+      this.#fillPaths({ context, batches: merged, transform, frame: fill });
+    }
+
     this.#collectEntering({ view, frame });
     this.#drawFading({ context, markers: this.#fading, baseAlpha: frame.baseAlpha, pixelRatio: view.pixelRatio });
 
     return true;
+  }
+
+  /** Join the chunks again, and keep the intro paths in the order of the new batches. */
+  #mergeCache(cache: PathCache): PathBatch[] {
+    const merged = mergeChunks(cache.chunks);
+    cache.merged = merged;
+    const previous = cache.ranks;
+    cache.ranks = null;
+    if (cache.levels.size === 0) return merged;
+
+    const ranks = rankBatches(merged);
+    cache.ranks = ranks;
+    // A front trim can change the order: the intro paths follow it.
+    if (previous !== null && sameRanks(previous, ranks)) return merged;
+
+    for (const batches of cache.levels.values()) {
+      sortByRank({ batches, ranks });
+    }
+
+    return merged;
   }
 
   #markDirty(from: number, to: number): void {
@@ -1020,13 +1093,13 @@ export class ScatterRenderer implements TimeSeriesRenderer {
     const anchors = anchorsOf(view);
     if (anchors === null) return null;
 
-    const { timeScale, bitmapHeight } = view;
+    const { bitmapHeight } = view;
     const margin = (anchors.t1 - anchors.t0) * PATH_CACHE_MARGIN;
     const from = anchors.t0 - margin;
     const to = anchors.t1 + margin;
 
     // A marker centered past the covered area still reaches into it.
-    const reachTime = timeScale.pixelDeltaToTimeDelta(this.#maxRadius() + this.#options.strokeWidth);
+    const reachTime = this.#reachTime({ view, pixelRatio });
     const bounds = new Float64Array(PATH_CACHE_CHUNKS + 1);
     const width = (to - from + 2 * reachTime) / PATH_CACHE_CHUNKS;
     for (let i = 0; i <= PATH_CACHE_CHUNKS; i++) {
@@ -1043,6 +1116,8 @@ export class ScatterRenderer implements TimeSeriesRenderer {
       bounds,
       chunks: [],
       merged: null,
+      ranks: null,
+      levels: new Map(),
     };
     for (let index = 0; index < PATH_CACHE_CHUNKS; index++) {
       this.#traceChunk({ cache, index, view, transform: [1, 1, 0, 0], pixelRatio });
@@ -1058,7 +1133,46 @@ export class ScatterRenderer implements TimeSeriesRenderer {
       this.#traceChunk({ cache, index, view, transform, pixelRatio });
     }
 
-    if (this.#dirtyChunks.size > 0) cache.merged = null;
+    if (this.#dirtyChunks.size === 0) return;
+
+    cache.merged = null;
+    if (cache.levels.size === 0) return;
+
+    // An intro strip also holds the markers that reach into it.
+    const reachTime = this.#reachTime({ view, pixelRatio });
+    const { bounds } = cache;
+    for (const key of cache.levels.keys()) {
+      const strip = stripRange({ cache, strip: key % INTRO_STRIPS });
+      for (const dirty of this.#dirtyChunks) {
+        const overlaps = strip.from - reachTime < bounds[dirty + 1] && strip.to + reachTime > bounds[dirty];
+        if (!overlaps) continue;
+
+        cache.levels.delete(key);
+        break;
+      }
+    }
+  }
+
+  /** How far a marker draws left or right of its center, as a time span. Half a bitmap px more covers the whole-px strip edges. */
+  #reachTime(args: { view: CacheView; pixelRatio: number }): number {
+    const { view, pixelRatio } = args;
+    const reach = this.#maxRadius() * MAX_HALF_WIDTH + this.#options.strokeWidth + 0.5 / pixelRatio;
+
+    return view.timeScale.pixelDeltaToTimeDelta(reach);
+  }
+
+  /**
+   * Whether the cached intro stays close to the direct draw. It scales a
+   * marker per px column and not at its center, and the wave scale changes
+   * by up to 3 per view width.
+   */
+  #introFits(args: { bitmapWidth: number; view: View }): boolean {
+    const { bitmapWidth, view } = args;
+    const radius = this.#maxRadius() * view.pixelRatio;
+    // A level is off by half a step, and level 1 by up to a step.
+    const error = radius * ((3 * radius) / bitmapWidth + 1 / introLevels(radius));
+
+    return error <= MAX_INTRO_ERROR;
   }
 
   /**
@@ -1073,14 +1187,31 @@ export class ScatterRenderer implements TimeSeriesRenderer {
     pixelRatio: number;
   }): void {
     const { cache, index, view, transform, pixelRatio } = args;
-    const { timeScale, yScale } = view;
-    const [sx, sy, tx, ty] = transform;
     const { bounds } = cache;
     const last = index === bounds.length - 2;
     const start = this.#store.indexRange(bounds[index], bounds[index]).start;
     const endRange = this.#store.indexRange(bounds[index + 1], bounds[index + 1]);
     // Half-open chunks, so a point on a bound is traced once; the last chunk keeps its end.
     const end = last ? endRange.end : endRange.start;
+
+    cache.chunks[index] = this.#traceMarkers({ cache, span: { start, end, scale: 1 }, view, transform, pixelRatio });
+  }
+
+  /**
+   * Trace the settled markers of a store index span, at `scale` of their radius,
+   * into the traced space of `cache`.
+   */
+  #traceMarkers(args: {
+    cache: PathCache;
+    span: { start: number; end: number; scale: number };
+    view: CacheView;
+    transform: CacheTransform;
+    pixelRatio: number;
+  }): PathBatch[] {
+    const { cache, span, view, transform, pixelRatio } = args;
+    const { start, end, scale } = span;
+    const { timeScale, yScale } = view;
+    const [sx, sy, tx, ty] = transform;
 
     const reachPx = (this.#maxRadius() + this.#options.strokeWidth) * pixelRatio;
     const top = cache.top - reachPx;
@@ -1102,7 +1233,7 @@ export class ScatterRenderer implements TimeSeriesRenderer {
       const value = point.value;
       if (!Number.isFinite(value) || !yScale.isPlottable(value)) continue;
 
-      const r = (fixedRadius ?? this.#radiusOf(point.size) * pixelRatio) / sx;
+      const r = ((fixedRadius ?? this.#radiusOf(point.size) * pixelRatio) * scale) / sx;
       if (r <= 0) continue;
 
       const y = (yScale.valueToBitmapYExact(value) - ty) / sy;
@@ -1114,24 +1245,134 @@ export class ScatterRenderer implements TimeSeriesRenderer {
       traceMarker({ context: paths.pathFor(color, shape), shape, x, y, r });
     }
 
-    cache.chunks[index] = paths.batches;
+    return paths.batches;
+  }
+
+  /**
+   * Draw the intro wave from cached paths. The radius rounds to one of a few
+   * levels, and each level fills its own band of the view, clipped per strip:
+   * a fill costs the whole path, so each marker fills about once. Ahead of the
+   * wave nothing draws.
+   */
+  #fillIntro(args: {
+    context: CanvasRenderingContext2D;
+    cache: PathCache;
+    view: CacheView;
+    transform: CacheTransform;
+    frame: { baseAlpha: number; pixelRatio: number; bitmapWidth: number };
+  }): void {
+    const { context, cache, view, transform, frame } = args;
+    const levels = introLevels(this.#maxRadius() * frame.pixelRatio);
+    const width = frame.bitmapWidth;
+    // A marker ahead of the front is in the level 1 paths too: its outline must stay out of the clip.
+    const outline = (this.#maxRadius() * (MAX_HALF_WIDTH / levels) + this.#options.strokeWidth) * frame.pixelRatio;
+    const firstEdge = Math.floor(this.#introWave.positionAt(0) * width - outline);
+    this.#introEdge = firstEdge;
+    // Markers left of `edgeAt(level)` draw at `level` or above. A whole-px clip edge adds no seam.
+    const edgeAt = (level: number): number => {
+      if (level === 1) return firstEdge;
+
+      const position = this.#introWave.positionAt((level - 0.5) / levels);
+
+      return Math.min(Math.round(position * width), firstEdge);
+    };
+
+    const fill = { transform, frame };
+    // Strips tile the view: inside one, a single fill per batch keeps overlaps from adding alpha.
+    const edges = this.#stripEdges({ cache, view });
+    for (let level = levels; level >= 1; level--) {
+      const from = level === levels ? Number.NEGATIVE_INFINITY : edgeAt(level + 1);
+      const to = edgeAt(level);
+      if (!(to > from)) continue;
+
+      for (let strip = 0; strip < INTRO_STRIPS; strip++) {
+        const clip = { from: Math.max(from, edges[strip]), to: Math.min(to, edges[strip + 1]) };
+        if (!(clip.to > clip.from)) continue;
+
+        const band = { strip, level, levels };
+        const batches = this.#introPaths({ cache, band, view, space: { transform, pixelRatio: frame.pixelRatio } });
+        this.#fillClipped({ context, batches, clip, fill });
+      }
+    }
+  }
+
+  /** The view x of each strip bound, on a whole px; the outer two are open. */
+  #stripEdges(args: { cache: PathCache; view: CacheView }): Float64Array {
+    const { cache, view } = args;
+    const edges = new Float64Array(INTRO_STRIPS + 1);
+    for (let strip = 1; strip < INTRO_STRIPS; strip++) {
+      edges[strip] = Math.round(view.timeScale.timeToBitmapXExact(stripRange({ cache, strip }).from));
+    }
+
+    edges[0] = Number.NEGATIVE_INFINITY;
+    edges[INTRO_STRIPS] = Number.POSITIVE_INFINITY;
+
+    return edges;
+  }
+
+  /** The markers of a strip and those that reach into it, at `level / levels` of their radius. Traced once. */
+  #introPaths(args: {
+    cache: PathCache;
+    band: { strip: number; level: number; levels: number };
+    view: CacheView;
+    /** The map from the traced space to the view, and the bitmap px per CSS px. */
+    space: { transform: CacheTransform; pixelRatio: number };
+  }): PathBatch[] {
+    const { cache, band, view, space } = args;
+    const { transform, pixelRatio } = space;
+    const { strip, level, levels } = band;
+    const key = level * INTRO_STRIPS + strip;
+    const cached = cache.levels.get(key);
+    if (cached !== undefined) return cached;
+
+    const range = stripRange({ cache, strip });
+    const reachTime = this.#reachTime({ view, pixelRatio });
+    const { start, end } = this.#store.indexRange(range.from - reachTime, range.to + reachTime);
+    const span = { start, end, scale: level / levels };
+    const traced = this.#traceMarkers({ cache, span, view, transform, pixelRatio });
+
+    // The settled cloud's batch order, so colors stack the same in every band.
+    cache.ranks ??= rankBatches(cache.merged ?? []);
+    sortByRank({ batches: traced, ranks: cache.ranks });
+    cache.levels.set(key, traced);
+
+    return traced;
+  }
+
+  #fillClipped(args: {
+    context: CanvasRenderingContext2D;
+    batches: readonly PathBatch[];
+    clip: { from: number; to: number };
+    fill: { transform: CacheTransform; frame: { baseAlpha: number; pixelRatio: number; bitmapWidth: number } };
+  }): void {
+    const { context, batches, clip, fill } = args;
+    // A band past the view still has to clip at a finite rect.
+    const width = fill.frame.bitmapWidth;
+    const from = Math.max(clip.from, -width);
+    const to = Math.min(clip.to, 2 * width);
+    if (!(to > from) || batches.length === 0) return;
+
+    context.save();
+    context.beginPath();
+    context.rect(from, -1e6, to - from, 2e6);
+    context.clip();
+    this.#fillPaths({ context, batches, transform: fill.transform, frame: fill.frame });
+    context.restore();
   }
 
   #fillPaths(args: {
     context: CanvasRenderingContext2D;
-    cache: PathCache;
+    batches: readonly PathBatch[];
     transform: CacheTransform;
     frame: { baseAlpha: number; pixelRatio: number };
   }): void {
-    const { context, cache, transform, frame } = args;
+    const { context, batches, transform, frame } = args;
     const [sx, sy, tx, ty] = transform;
     const { fillOpacity, strokeWidth, strokeColor } = this.#options;
 
-    cache.merged ??= mergeChunks(cache.chunks);
-
     context.save();
     context.transform(sx, 0, 0, sy, tx, ty);
-    for (const batch of cache.merged) {
+    for (const batch of batches) {
       context.globalAlpha = frame.baseAlpha * fillOpacity;
       context.fillStyle = batch.color;
       context.fill(batch.path);
@@ -1147,7 +1388,7 @@ export class ScatterRenderer implements TimeSeriesRenderer {
   }
 
   /** The markers still entering, which the cached paths leave out. */
-  #collectEntering(args: { view: View; frame: { now: number } }): void {
+  #collectEntering(args: { view: View; frame: { now: number; bitmapWidth: number } }): void {
     const { view, frame } = args;
     const { timeScale, yScale, pixelRatio } = view;
     const entryMs = this.#options.entryMs;
@@ -1161,13 +1402,15 @@ export class ScatterRenderer implements TimeSeriesRenderer {
       const entrance = this.#entrance({ point, now: frame.now });
       if (entrance === null) continue;
 
-      const r = this.#radiusOf(point.size) * pixelRatio * entrance.scale;
+      const x = timeScale.timeToBitmapXExact(point.time);
+      const scale = this.#drawnScale({ point, x, frame, lone: true, entrance });
+      const r = this.#radiusOf(point.size) * pixelRatio * scale;
       if (r <= 0) continue;
 
       this.#fading.push({
         color: point.color ?? this.resolvePointColor(0, value),
         shape: point.shape ?? this.#options.shape,
-        x: timeScale.timeToBitmapXExact(point.time),
+        x,
         y: yScale.valueToBitmapYExact(value),
         r,
         alpha: entrance.alpha,
@@ -1248,7 +1491,8 @@ export class ScatterRenderer implements TimeSeriesRenderer {
     const range = timeScale.getDrawRange();
     const overshoot = this.#overshoot();
     const strokePx = this.#options.strokeWidth * pixelRatio;
-    const reach = timeScale.pixelDeltaToTimeDelta(this.#maxRadius() * overshoot + this.#options.strokeWidth);
+    const reachCss = this.#maxRadius() * MAX_HALF_WIDTH * overshoot + this.#options.strokeWidth;
+    const reach = timeScale.pixelDeltaToTimeDelta(reachCss);
     const { start, end } = this.#store.indexRange(range.from - reach, range.to + reach);
 
     // Two buffer sets take turns, so the previous layout stays readable for the transitions.
@@ -1605,17 +1849,21 @@ export class ScatterRenderer implements TimeSeriesRenderer {
 
     let batch: Batch | null = null;
     for (let i = 0; i < layout.length; i++) {
-      const animated = intro || points[layout.index[i]].time >= entryFrom;
-      if (animated) {
+      const entering = points[layout.index[i]].time >= entryFrom;
+      if (entering) {
         this.#collectLone({ layout, item: i, frame });
         continue;
       }
+
+      const x = layout.x[i];
+      const r = intro ? layout.r[i] * this.#introScaleAt(x / frame.bitmapWidth) : layout.r[i];
+      if (r <= 0) continue;
 
       const color = layout.color[i];
       const shape = layout.shape[i];
       if (batch === null || batch.color !== color || batch.shape !== shape) batch = this.#batchOf(color, shape);
 
-      batch.coords.push(layout.x[i], layout.y[i], layout.r[i]);
+      batch.coords.push(x, layout.y[i], r);
     }
   }
 
@@ -1667,7 +1915,7 @@ export class ScatterRenderer implements TimeSeriesRenderer {
   }
 
   #batchOf(color: string, shape: ScatterShape): Batch {
-    const key = `${shape}|${color}`;
+    const key = batchKey(color, shape);
     let batch = this.#batches.get(key);
     if (batch === undefined) {
       batch = { color, shape, coords: [] };
@@ -1929,6 +2177,10 @@ export class ScatterRenderer implements TimeSeriesRenderer {
     for (let i = start; i < end; i++) {
       const point = points[i];
       if (!this.#placeLone({ point, view, out: place })) continue;
+
+      // The cached intro does not draw a settled marker past its edge.
+      const cut = this.#introEdge !== null && place.x >= this.#introEdge && !this.#entries.has(point);
+      if (cut) continue;
 
       const r = place.r * this.#drawnScale({ point, x: place.x, frame, lone: true });
       if (r <= 0) continue;
