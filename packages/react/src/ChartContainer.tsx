@@ -651,7 +651,13 @@ export function ChartContainer({
     const handleDoubleClick = (info: PointClickInfo) => onPointDoubleClickRef.current?.(info);
     const handleSeriesHover = (hit: SeriesHoverInfo | null) => onSeriesHoverRef.current?.(hit);
     const handleCrosshairMove = (position: CrosshairPosition | null) => onCrosshairMoveRef.current?.(position);
-    const handleVisibleRangeChange = () => onVisibleRangeChangeRef.current?.(chart.getVisibleRange());
+    const handleVisibleRangeChange = () => {
+      const range = chart.getVisibleRange();
+      // The range has no span until the first viewport commit.
+      if (range.to <= range.from) return;
+
+      onVisibleRangeChangeRef.current?.(range);
+    };
     chart.on('pointClick', handleClick);
     chart.on('pointDoubleClick', handleDoubleClick);
     chart.on('seriesHover', handleSeriesHover);

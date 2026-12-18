@@ -338,7 +338,13 @@ function subscribeDeclarativeEvents(target: ChartInstance): void {
   target.on('pointDoubleClick', (info) => onPointDoubleClick?.(info));
   target.on('seriesHover', (hit) => onSeriesHover?.(hit));
   target.on('crosshairMove', (position) => onCrosshairMove?.(position));
-  const emitVisibleRangeChange = () => onVisibleRangeChange?.(target.getVisibleRange());
+  const emitVisibleRangeChange = () => {
+    const range = target.getVisibleRange();
+    // The range has no span until the first viewport commit.
+    if (range.to <= range.from) return;
+
+    onVisibleRangeChange?.(range);
+  };
   target.on('viewportChange', emitVisibleRangeChange);
   target.on('dataUpdate', emitVisibleRangeChange);
   target.on('seriesChange', emitVisibleRangeChange);
