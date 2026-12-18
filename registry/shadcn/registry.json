@@ -181,6 +181,16 @@
       "dependencies": ["@wick-charts/react@^0.9.4"],
       "registryDependencies": ["card", "https://wick-charts.eeff.io/r/wick-chart.json"],
       "files": [{ "path": "blocks/chart-histogram.tsx", "type": "registry:component" }]
+    },
+    {
+      "name": "chart-scatter",
+      "type": "registry:block",
+      "title": "Scatter",
+      "description": "Live buys and sells as bubbles sized by quantity, with overlapped trades merged into counted clusters.",
+      "categories": ["charts", "finance"],
+      "dependencies": ["@wick-charts/react@^0.9.4"],
+      "registryDependencies": ["card", "https://wick-charts.eeff.io/r/wick-chart.json"],
+      "files": [{ "path": "blocks/chart-scatter.tsx", "type": "registry:component" }]
     }
   ]
 }

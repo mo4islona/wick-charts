@@ -121,6 +121,7 @@ const BLOCK_SERIES: Record<string, BlockSeries> = {
       </>
     ),
   },
+  'chart-scatter': { series: 'ScatterSeries', chart: 'charts/scatter', sketch: 'scatter' },
 };
 
 /** How to put your data into a block; `file` is the block file the CLI added. */
