@@ -115,4 +115,22 @@ describe('Svelte <ChartContainer> onReady / onVisibleRangeChange / onCrosshairMo
 
     unmount();
   });
+
+  it('does not fire onVisibleRangeChange with an empty range before the first viewport', async () => {
+    const onVisibleRangeChange = vi.fn();
+    const { unmount, rerender } = render(DeclarativeCallbacksHarness, { candlestickData: [], onVisibleRangeChange });
+    await settle();
+
+    // Data that loads after mount: the series is there before the chart has a viewport.
+    await rerender({ candlestickData, onVisibleRangeChange });
+    await settle();
+
+    const ranges = onVisibleRangeChange.mock.calls.map(([range]) => range);
+    expect(ranges.length).toBeGreaterThan(0);
+    for (const range of ranges) {
+      expect(range.to).toBeGreaterThan(range.from);
+    }
+
+    unmount();
+  });
 });

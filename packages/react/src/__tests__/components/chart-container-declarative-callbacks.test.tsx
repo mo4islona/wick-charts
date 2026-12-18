@@ -59,6 +59,20 @@ describe('ChartContainer onReady / onVisibleRangeChange / onCrosshairMove / visi
     expect(range).toEqual(mounted.chart.getVisibleRange());
   });
 
+  it('does not fire onVisibleRangeChange with an empty range before the first viewport', () => {
+    const onVisibleRangeChange = vi.fn();
+    mounted = mountChart(null, { onVisibleRangeChange });
+    // Data that loads after mount adds the series before the chart has a viewport.
+    mounted.rerender(<LineSeries data={lineData} />, { onVisibleRangeChange });
+    mounted.flushScheduler();
+
+    const ranges = onVisibleRangeChange.mock.calls.map(([range]) => range);
+    expect(ranges.length).toBeGreaterThan(0);
+    for (const range of ranges) {
+      expect(range.to).toBeGreaterThan(range.from);
+    }
+  });
+
   it('applies a controlled visibleRange prop via chart.setVisibleRange', () => {
     mounted = mountChart(<LineSeries data={lineData} />, { visibleRange: { from: 1, to: 3 } });
 

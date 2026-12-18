@@ -219,7 +219,13 @@ function subscribeDeclarativeEvents(instance: ChartInstance): void {
   instance.on('pointDoubleClick', (info) => props.onPointDoubleClick?.(info));
   instance.on('seriesHover', (hit) => props.onSeriesHover?.(hit));
   instance.on('crosshairMove', (position) => props.onCrosshairMove?.(position));
-  const emitVisibleRangeChange = () => props.onVisibleRangeChange?.(instance.getVisibleRange());
+  const emitVisibleRangeChange = () => {
+    const range = instance.getVisibleRange();
+    // The range has no span until the first viewport commit.
+    if (range.to <= range.from) return;
+
+    props.onVisibleRangeChange?.(range);
+  };
   instance.on('viewportChange', emitVisibleRangeChange);
   instance.on('dataUpdate', emitVisibleRangeChange);
   instance.on('seriesChange', emitVisibleRangeChange);

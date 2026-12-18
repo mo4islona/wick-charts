@@ -140,4 +140,31 @@ describe('Vue <ChartContainer> onReady / onVisibleRangeChange / onCrosshairMove 
 
     wrapper.unmount();
   });
+
+  it('does not fire onVisibleRangeChange with an empty range before the first viewport', async () => {
+    const onVisibleRangeChange = vi.fn();
+    const Wrapper = defineComponent({
+      props: { loaded: { type: Boolean, default: false } },
+      setup(props) {
+        return () =>
+          h(ChartContainer, { theme: catppuccin.theme, onVisibleRangeChange }, () =>
+            props.loaded ? [h(CandlestickSeries, { data: ohlc })] : [],
+          );
+      },
+    });
+    const wrapper = mount(Wrapper, { attachTo: host });
+    await settle();
+
+    // Data that loads after mount adds the series before the chart has a viewport.
+    await wrapper.setProps({ loaded: true });
+    await settle();
+
+    const ranges = onVisibleRangeChange.mock.calls.map(([range]) => range);
+    expect(ranges.length).toBeGreaterThan(0);
+    for (const range of ranges) {
+      expect(range.to).toBeGreaterThan(range.from);
+    }
+
+    wrapper.unmount();
+  });
 });
