@@ -45,6 +45,21 @@ describe('resize / DPI handling (regression #6)', () => {
     expect(mounted.mainCanvas.height).toBe(800);
   });
 
+  it('a new height pads the Y range again before the next data change', () => {
+    const fresh = mountChart(<CandlestickSeries data={data} />, { width: 800, height: 300 });
+    const expected = fresh.chart.yScale.getRange();
+    fresh.unmount();
+
+    mounted = mountChart(<CandlestickSeries data={data} />, { width: 800, height: 400 });
+    const { chart } = mounted;
+    const seen: unknown[] = [];
+    chart.on('viewportChange', () => seen.push(chart.yScale.getRange()));
+    mounted.triggerResize(800, 300);
+
+    expect(chart.yScale.getRange()).toEqual(expected);
+    expect(seen).toEqual([expected]);
+  });
+
   it('resize to a new size updates canvas bitmap dimensions accordingly', () => {
     mounted = mountChart(<CandlestickSeries data={data} />, { width: 800, height: 400 });
     const initialWidth = mounted.mainCanvas.width;

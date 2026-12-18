@@ -210,6 +210,8 @@ interface YScaleSlot {
   /** Last engine Y (scale space) landed in {@link range}; NaN before the first. */
   prevMin: number;
   prevMax: number;
+  /** The plot height, CSS px, that {@link range} took its pixel padding at; NaN before the first. */
+  paddedHeight: number;
   /** {@link range} as the last main paint drew it; NaN before the first. */
   paintedMin: number;
   paintedMax: number;
@@ -259,6 +261,7 @@ function createScaleSlot(yScale: YScale, config: YAxisConfig | undefined): YScal
     range: { min: 0, max: 0 },
     prevMin: Number.NaN,
     prevMax: Number.NaN,
+    paddedHeight: Number.NaN,
     paintedMin: Number.NaN,
     paintedMax: Number.NaN,
     fitWidth: Number.NaN,
@@ -1065,13 +1068,16 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     this.#canvasManager.on('resize', () => {
       // Render synchronously — canvas.width/height assignment clears the canvas,
       // so we must redraw immediately in the same frame to avoid a black flash.
-      // Resize doesn't change the data-driven Y target, but the chart-area
-      // height changed: the next setYRange call inside renderMain picks up
-      // the new pixel padding so labels reposition without an explicit emit.
       this.syncScales();
       // A new plot height re-picks the ticks, so an `'auto'` column may narrow.
       this.#allowColumnShrink();
-      this.#renderFrame();
+      this.#inResizeFrame = true;
+      try {
+        this.#renderFrame();
+      } finally {
+        this.#inResizeFrame = false;
+      }
+
       // Notify React components — yScale changed due to new canvas dimensions
       // (e.g. Legend appeared and shrank the chart area).
       this.emit('viewportChange');
@@ -4379,6 +4385,9 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
   /** Dev warning for values the Y scale can't place — fires once per chart. */
   #warnedUnplottable = false;
 
+  /** The resize handler paints synchronously and emits `viewportChange` itself after the frame. */
+  #inResizeFrame = false;
+
   /**
    * Sample the visible data window and return the resolved Y bounds of one
    * scale (`undefined` = default) in its scale space (see {@link resolveYTarget}),
@@ -5179,6 +5188,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     slot.range = this.#padYRange({ slot, min: range.min, max: range.max, chartHeight });
     slot.prevMin = range.min;
     slot.prevMax = range.max;
+    slot.paddedHeight = chartHeight;
 
     const moved = prev.min !== slot.range.min || prev.max !== slot.range.max;
     if (moved && slot !== this.#defaultSlot) this.#scaleRangeMoved = true;
@@ -5237,7 +5247,9 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     const chartHeight = size.media.height - this.xAxisHeight;
     let yChanged = false;
     for (const { slot, range } of this.#engineYRanges(animationState)) {
-      if (range.min === slot.prevMin && range.max === slot.prevMax) continue;
+      // The pixel padding is a share of the plot height: a new X axis or legend row changes it too.
+      const landed = range.min === slot.prevMin && range.max === slot.prevMax && chartHeight === slot.paddedHeight;
+      if (landed) continue;
 
       this.#landYRange({ slot, range, chartHeight });
       yChanged = true;
@@ -5272,7 +5284,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     // A commit can land the view between frames (a snapped gesture, `animations: false`):
     // nothing animates afterwards, so no other signal tells the DOM it moved.
     const viewMoved = this.#takeViewMove(this.timeScale.getRange());
-    if (yChanged || (viewMoved && !animationState.animating)) {
+    const notify = yChanged || (viewMoved && !animationState.animating);
+    if (notify && !this.#inResizeFrame) {
       this.emit('viewportChange');
     }
 
