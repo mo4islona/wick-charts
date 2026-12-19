@@ -415,7 +415,7 @@ export class NavigatorController {
     if (hit.snapToCenter) {
       const time = this.#timeScale.xToTime(x);
       const next = computeSnapCenter({ time, startVisible, xRange });
-      this.#chart.setVisibleRange(next);
+      this.#chart.setVisibleRange(next, { gesture: true });
       startVisible = next;
     }
 
@@ -465,7 +465,8 @@ export class NavigatorController {
       });
     }
 
-    this.#chart.setVisibleRange(next);
+    // A brush drag is a user gesture: ease on the pan/zoom profile, not the slow programmatic settle.
+    this.#chart.setVisibleRange(next, { gesture: true });
   }
 
   #handlePointerUp(e: PointerEvent): void {
