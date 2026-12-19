@@ -104,17 +104,23 @@ function setup(): {
   return { chart, chartContainer, nav, navContainer };
 }
 
-// Brush window <div> width in px. Overlay append order is fixed in the
-// controller: maskLeft, maskRight, window, handleLeft, handleRight — so the
-// window body is the third child. The canvas is a <canvas>, so the first <div>
-// descendant is the overlay wrapper.
-function windowWidth(navContainer: HTMLElement): number {
+// The brush window <div>. Overlay append order is fixed in the controller:
+// maskLeft, maskRight, window, handleLeft, handleRight — so the window body is
+// the third child. The canvas is a <canvas>, so the first <div> descendant is
+// the overlay wrapper.
+function brushWindow(navContainer: HTMLElement): HTMLElement {
   const overlay = navContainer.querySelector('div');
   if (overlay === null) throw new Error('navigator overlay missing');
 
-  const windowEl = overlay.children[2] as HTMLElement;
+  return overlay.children[2] as HTMLElement;
+}
 
-  return Number.parseFloat(windowEl.style.width) || 0;
+function windowWidth(navContainer: HTMLElement): number {
+  return Number.parseFloat(brushWindow(navContainer).style.width) || 0;
+}
+
+function windowLeft(navContainer: HTMLElement): number {
+  return Number.parseFloat(brushWindow(navContainer).style.left) || 0;
 }
 
 describe('navigator window glide (#9)', () => {
@@ -162,6 +168,78 @@ describe('navigator window glide (#9)', () => {
     expect(wSettled).toBeLessThan(wFull * 0.6);
     // …yet one frame after the gesture the window is still gliding near full
     // width, proving it tracks the eased visual rather than the snapped target.
+    expect(wMid).toBeGreaterThan(wSettled * 1.5);
+  });
+
+  it('keeps the brush on a released drag while the chart eases there', () => {
+    const { chart, navContainer } = env;
+    const start = 1_000_000;
+    chart.setVisibleRange({ from: start + 20 * INTERVAL, to: start + 40 * INTERVAL });
+    raf.flush(80);
+
+    const canvas = navContainer.querySelector('canvas');
+    if (canvas === null) throw new Error('navigator canvas missing');
+
+    const before = windowLeft(navContainer);
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: 240, clientY: 30, pointerId: 1, button: 0 }));
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 440, clientY: 30, pointerId: 1 }));
+
+    // Release while the chart still eases toward the dragged range; the queued frame paints after it.
+    expect(chart.getAnimationState().xRange.from).toBeLessThan(chart.getVisibleRange().from);
+    canvas.dispatchEvent(new PointerEvent('pointerup', { clientX: 440, clientY: 30, pointerId: 1 }));
+
+    raf.flush(1);
+    const released = windowLeft(navContainer);
+    raf.flush(80);
+    const settled = windowLeft(navContainer);
+
+    // The strip maps 1:1, so the brush moves by the pointer's 200px.
+    const dragged = before + 200;
+    expect(released).toBeCloseTo(dragged, 1);
+    expect(settled).toBeCloseTo(dragged, 1);
+  });
+
+  it('follows the eased view again when a new action supersedes the released drag', () => {
+    const { chart, navContainer } = env;
+    const start = 1_000_000;
+    chart.setVisibleRange({ from: start + 20 * INTERVAL, to: start + 40 * INTERVAL });
+    raf.flush(80);
+
+    const canvas = navContainer.querySelector('canvas');
+    if (canvas === null) throw new Error('navigator canvas missing');
+
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: 240, clientY: 30, pointerId: 1, button: 0 }));
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 440, clientY: 30, pointerId: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { clientX: 440, clientY: 30, pointerId: 1 }));
+    raf.flush(1);
+    const released = windowLeft(navContainer);
+
+    chart.zoomAt(start + 10 * INTERVAL, 0.5);
+    raf.flush(80);
+
+    expect(windowLeft(navContainer)).toBeLessThan(released - 50);
+  });
+
+  it('keeps gliding with a zoom when a click inside the brush commits nothing', () => {
+    const { chart, navContainer } = env;
+    const start = 1_000_000;
+    chart.setVisibleRange({ from: start, to: start + 99 * INTERVAL });
+    raf.flush(80);
+    const wFull = windowWidth(navContainer);
+
+    const canvas = navContainer.querySelector('canvas');
+    if (canvas === null) throw new Error('navigator canvas missing');
+
+    chart.zoomAt(start + 50 * INTERVAL, 0.3);
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: 400, clientY: 30, pointerId: 1, button: 0 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { clientX: 400, clientY: 30, pointerId: 1 }));
+
+    raf.flush(1);
+    const wMid = windowWidth(navContainer);
+    raf.flush(80);
+    const wSettled = windowWidth(navContainer);
+
+    expect(wSettled).toBeLessThan(wFull * 0.6);
     expect(wMid).toBeGreaterThan(wSettled * 1.5);
   });
 });

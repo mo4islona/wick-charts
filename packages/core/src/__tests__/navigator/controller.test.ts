@@ -116,6 +116,28 @@ describe('NavigatorController', () => {
     nav.destroy();
   });
 
+  it('eases the chart on a brush drag as a user gesture, not a programmatic snap', () => {
+    chart.setVisibleRange({ from: 1_000_000 + 20 * INTERVAL, to: 1_000_000 + 40 * INTERVAL });
+    const nav = new NavigatorController({ container: navContainer, chart, data: lineData(chart) });
+    const canvas = navContainer.querySelector('canvas');
+    if (!canvas) throw new Error('canvas missing');
+
+    const before = chart.getAnimationState().xRange;
+
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { clientX: 400, clientY: 30, pointerId: 1, button: 0 }));
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 30, pointerId: 1 }));
+
+    const target = chart.getVisibleRange();
+    const visual = chart.getAnimationState().xRange;
+
+    // The programmatic path snaps X to the target; the gesture path starts the ease from the old view.
+    expect(target.from).toBeGreaterThan(before.from);
+    expect(visual.from).toBeLessThan(target.from);
+
+    canvas.dispatchEvent(new PointerEvent('pointerup', { clientX: 500, clientY: 30, pointerId: 1 }));
+    nav.destroy();
+  });
+
   it('reserves the Y-axis column on whichever side it sits', () => {
     const raf = installRaf();
     try {

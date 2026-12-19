@@ -111,6 +111,9 @@ export class NavigatorController {
     pixelsPerTime: number;
   } | null = null;
 
+  /** The range the last drag committed. After the release the brush stays on it until the chart's eased X gets there. */
+  #released: XRange | null = null;
+
   // Bound listeners so we can remove the same references on destroy.
   readonly #onViewportChange: () => void;
   readonly #onOverlayChange: () => void;
@@ -380,6 +383,16 @@ export class NavigatorController {
   #windowRange(): XRange {
     if (this.#drag !== null) return this.#chart.getVisibleRange();
 
+    const released = this.#released;
+    if (released !== null) {
+      const target = this.#chart.getVisibleRange();
+      const superseded = target.from !== released.from || target.to !== released.to;
+      const settled = !this.#chart.getAnimationState().animating;
+      if (!superseded && !settled) return released;
+
+      this.#released = null;
+    }
+
     return this.#chart.getAnimationState().xRange;
   }
 
@@ -415,7 +428,7 @@ export class NavigatorController {
     if (hit.snapToCenter) {
       const time = this.#timeScale.xToTime(x);
       const next = computeSnapCenter({ time, startVisible, xRange });
-      this.#chart.setVisibleRange(next);
+      this.#commit(next);
       startVisible = next;
     }
 
@@ -465,7 +478,14 @@ export class NavigatorController {
       });
     }
 
-    this.#chart.setVisibleRange(next);
+    this.#commit(next);
+  }
+
+  /** A brush drag is a user gesture: ease on the pan/zoom profile, not the slow programmatic settle. */
+  #commit(next: XRange): void {
+    this.#chart.setVisibleRange(next, { gesture: true });
+    // The chart may still ease here after the release: without this the brush jumps back to the lagging view.
+    this.#released = this.#chart.getVisibleRange();
   }
 
   #handlePointerUp(e: PointerEvent): void {
