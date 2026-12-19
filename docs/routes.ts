@@ -27,6 +27,7 @@ export type Route =
   // docs/pages/use-cases/index.tsx.
   | 'use-cases/realtime-data'
   | 'use-cases/multi-chart-sync'
+  | 'use-cases/indicators'
   | 'use-cases/custom-renders'
   | 'use-cases/custom-intro'
   | 'use-cases/annotations'
@@ -153,6 +154,7 @@ const GUIDES: RouteEntry[] = [
   { route: 'use-cases/data-loading', label: 'Data loading', title: 'Data loading' },
   { route: 'use-cases/annotations', label: 'Annotations', title: 'Annotations' },
   { route: 'use-cases/multi-chart-sync', label: 'Multi-chart Sync', title: 'Multi-chart Sync' },
+  { route: 'use-cases/indicators', label: 'Indicators', title: 'Technical indicators' },
   { route: 'use-cases/secondary-scale', label: 'Secondary Y scale', title: 'Secondary Y scale' },
   { route: 'use-cases/category-bars', label: 'Category bars', title: 'Category bars' },
   { route: 'use-cases/x-axis-types', label: 'Numeric X axis', title: 'Numeric X axis' },
@@ -445,6 +447,7 @@ export const CHART_GUIDES: Partial<Record<Route, Route[]>> = {
   'charts/heatmap': ['use-cases/realtime-data'],
   'charts/candlestick': [
     'use-cases/realtime-data',
+    'use-cases/indicators',
     'use-cases/annotations',
     'use-cases/data-loading',
     'use-cases/custom-renders',

@@ -133,6 +133,11 @@ const CURATED: Partial<Record<Route, RouteMeta>> = {
     description:
       'Synchronize crosshair, zoom and pan across multiple charts to build linked trading dashboards with Wick Charts in React, Vue or Svelte.',
   },
+  'use-cases/indicators': {
+    title: 'Technical Indicators: Moving Averages, Bollinger, RSI, MACD — Wick Charts',
+    description:
+      'Compute SMA, EMA, VWAP, Bollinger, Keltner and Donchian channels, RSI, MACD, stochastic, ATR and OBV from candles, over history or tick by tick on a live feed, and draw them as overlays and synced panes. React, Vue and Svelte.',
+  },
   'use-cases/custom-renders': {
     title: 'Custom Renders — Wick Charts',
     description:

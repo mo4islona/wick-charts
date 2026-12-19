@@ -119,6 +119,8 @@ export {
   defaultHeatmapFormat,
   resolveHeatmapSeriesId,
 } from './heatmap-tooltip';
+// Technical indicators: batch functions and live updaters. Their output is line, bar and band series data.
+export * from './indicators';
 // Overlay primitives — helpers, types, and positioning used by framework overlays
 export type { LegendItem } from './legend';
 export type {

@@ -135,7 +135,7 @@ grep -n -B12 '^    setVisibleRange(' $T
 
 | Task | File |
 |---|---|
-| Candlestick (OHLC), volume, indicators on price | [candlestick.md](candlestick.md) |
+| Candlestick (OHLC), volume; indicators: SMA / EMA / VWAP, Bollinger, RSI, MACD, stochastic, ATR | [candlestick.md](candlestick.md#indicators-on-the-price) |
 | Line or area chart, stacking, threshold colors, P&L baseline | [line.md](line.md) |
 | Bar chart, grouped or stacked bars, value labels | [bar.md](bar.md) |
 | Histogram: distribution of raw samples, quantile lines | [histogram.md](histogram.md) |

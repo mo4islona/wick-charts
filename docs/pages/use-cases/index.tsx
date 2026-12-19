@@ -9,6 +9,7 @@ import { STEPS as CATEGORY_BARS_STEPS, CategoryBarsPage } from './category-bars'
 import { STEPS as CUSTOM_INTRO_STEPS, CustomIntroPage } from './custom-intro';
 import { STEPS as CUSTOM_RENDERS_STEPS, CustomRendersPage } from './custom-renders';
 import { STEPS as DATA_LOADING_STEPS, DataLoadingPage } from './data-loading';
+import { STEPS as INDICATORS_STEPS, IndicatorsPage } from './indicators';
 import { STEPS as MULTI_CHART_SYNC_STEPS, MultiChartSyncPage } from './multi-chart-sync';
 import { DECLARATIVE_STEPS, IMPERATIVE_STEPS, RealtimeDataPage } from './realtime-data';
 import { STEPS as SECONDARY_SCALE_STEPS, SecondaryScalePage } from './secondary-scale';
@@ -23,6 +24,7 @@ import { XAxisTypesPage, STEPS as X_AXIS_TYPES_STEPS } from './x-axis-types';
 const USE_CASES: Record<string, FC<{ theme: ChartTheme }>> = {
   'use-cases/realtime-data': RealtimeDataPage,
   'use-cases/multi-chart-sync': MultiChartSyncPage,
+  'use-cases/indicators': IndicatorsPage,
   'use-cases/custom-renders': CustomRendersPage,
   'use-cases/custom-intro': CustomIntroPage,
   'use-cases/annotations': AnnotationsPage,
@@ -36,6 +38,7 @@ const USE_CASES: Record<string, FC<{ theme: ChartTheme }>> = {
 export const GUIDE_STEPS: Partial<Record<Route, string[]>> = {
   'use-cases/realtime-data': [...DECLARATIVE_STEPS, ...IMPERATIVE_STEPS].map((step) => step.heading),
   'use-cases/multi-chart-sync': MULTI_CHART_SYNC_STEPS.map((step) => step.heading),
+  'use-cases/indicators': INDICATORS_STEPS.map((step) => step.heading),
   'use-cases/custom-renders': CUSTOM_RENDERS_STEPS.map((step) => step.heading),
   'use-cases/custom-intro': CUSTOM_INTRO_STEPS.map((step) => step.heading),
   'use-cases/annotations': ANNOTATIONS_STEPS.map((step) => step.heading),
