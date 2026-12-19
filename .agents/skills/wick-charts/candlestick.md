@@ -159,18 +159,39 @@ defineProps<{ data: OHLCData[] }>();
 
 ## Indicators on the price
 
+The packages export the indicator math. A batch function takes the candles and returns series data; the first value comes when the look-back window is full.
+
 ```tsx
+import { bollinger, ema, rsi } from '@wick-charts/react';
+
+const ema21 = ema(candles, { period: 21 });               // { time, value }[]
+const bands = bollinger(candles, { period: 20, multiplier: 2 }); // { band, middle }
+const rsi14 = rsi(candles, { period: 14 });
+
 <ChartContainer>
   <CandlestickSeries id="btc" data={{ label: 'BTC', data: candles }} />
-  <LineSeries data={{ label: 'SMA 20', color: '#ffd700', data: sma20 }} options={{ strokeWidth: 1, area: { visible: false }, pulse: false }} />
-  <LineSeries data={{ label: 'EMA 50', color: '#ff6b6b', data: ema50 }} options={{ strokeWidth: 1, area: { visible: false }, pulse: false }} />
+  <BandSeries data={{ label: 'BB 20', data: bands.band }} />
+  <LineSeries data={{ label: 'EMA 21', color: '#ff6b6b', data: ema21 }} options={{ area: { visible: false }, pulse: false }} />
   <Tooltip />
   <Crosshair />
   <YAxis />
   <TimeAxis />
-  <YLabel seriesId="btc" />
 </ChartContainer>
 ```
+
+| Function | Input | Output |
+|---|---|---|
+| `sma`, `ema`, `wma` `({ period, source? })` | candles or `{ time, value }` points | `{ time, value }[]` |
+| `vwap({ session? })` | candles with `volume` | `{ time, value }[]` |
+| `bollinger`, `keltner`, `donchian` | candles (`bollinger` also points) | `{ band, middle }` |
+| `rsi({ period: 14 })` | candles or points | `{ time, value }[]`, 0..100 |
+| `macd({ fast: 12, slow: 26, signal: 9 })` | candles or points | `{ macd, signal, histogram }` |
+| `stochastic({ period: 14, smooth: 1, signal: 3 })` | candles | `{ k, d }` |
+| `atr({ period: 14 })`, `obv()` | candles | `{ time, value }[]` |
+
+`source` picks the input: `'close'` (the default for candles), `'open'`, `'high'`, `'low'`, `'hl2'`, `'hlc3'`, `'ohlc4'`, or `(bar) => number`. `vwap`'s `session` maps a time to a key, and VWAP starts again when the key changes.
+
+**Live data.** Each function has a `createX(options)` twin with `update(bar)`. A bar with the same `time` as the last one replaces it (a forming candle), a later `time` appends, an earlier one throws. `update` returns the output for that bar, or `null` while the indicator warms up. Feed only the new and the forming candles: do not call the batch function on every tick. Worked example with React state: https://wick-charts.eeff.io/use-cases/indicators/
 
 An indicator on its own range (RSI 0–100) goes on a [second Y scale](axes.md#a-second-y-scale) or in a [linked pane](realtime.md#several-linked-charts).
 
