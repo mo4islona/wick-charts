@@ -89,13 +89,16 @@ export function renderMarker(args: RenderMarkerArgs): void {
   const { scope, timeScale, yScale, theme, marker, phase, plotWidth, plotHeight } = args;
   const { context, horizontalPixelRatio: hpr, verticalPixelRatio: vpr } = scope;
 
-  const bx = timeScale.timeToBitmapX(marker.time);
-  const by = yScale.valueToBitmapY(marker.value);
+  const exactX = timeScale.timeToBitmapXExact(marker.time);
+  const exactY = yScale.valueToBitmapYExact(marker.value);
+  const bx = Math.round(exactX);
+  const by = Math.round(exactY);
   if (!yScale.isPlottable(marker.value) || !Number.isFinite(bx) || !Number.isFinite(by)) return;
 
   const radius = GLYPH_RADIUS_MEDIA * hpr;
   const isArrow = marker.shape === 'arrow-up' || marker.shape === 'arrow-down';
-  const hasLabel = marker.label !== undefined && marker.label !== '';
+  const label = marker.label;
+  const hasLabel = label !== undefined && label !== '';
 
   context.save();
 
@@ -109,7 +112,10 @@ export function renderMarker(args: RenderMarkerArgs): void {
     drawGlyph({ context, bx, by, color: marker.color, radius, hpr, vpr, shape: marker.shape });
   }
 
-  if (marker.label !== undefined && marker.label !== '') {
+  // The callout keeps its chip in the plot, so an off-screen anchor would leave it at the edge.
+  // Exact pixels: a rounded anchor can miss a fractional plot edge.
+  const anchorInView = exactX >= 0 && exactX <= plotWidth && exactY >= 0 && exactY <= plotHeight;
+  if (anchorInView && hasLabel) {
     drawCallout({
       context,
       bx,
@@ -118,7 +124,7 @@ export function renderMarker(args: RenderMarkerArgs): void {
       theme,
       hpr,
       vpr,
-      label: marker.label,
+      label,
       shape: marker.shape,
       plotWidth,
       plotHeight,

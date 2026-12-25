@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { spring } from '../animation/spring';
 import { ChartInstance } from '../chart';
 import type { ChartOptions } from '../chart/options';
 import type { TimePoint } from '../types';
@@ -257,5 +258,181 @@ describe('ChartInstance auto Y-axis width', () => {
 
     expect(chart.yAxisWidth).not.toBe(55);
     expect(onViewport).toHaveBeenCalled();
+  });
+
+  describe('on a toggle', () => {
+    function widths(ms: number): number[] {
+      const result: number[] = [];
+      for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+        raf.step();
+        result.push(chart.yAxisWidth);
+      }
+
+      return result;
+    }
+
+    function largestStep(from: number, frames: number[]): number {
+      return Math.max(...frames.map((width, i) => Math.abs(width - (i === 0 ? from : frames[i - 1]))));
+    }
+
+    function mountLayers(options: ChartOptions = {}): string {
+      makeChart({ animations: true, ...options });
+      const id = chart.addSeries('line', { layers: 2 });
+      chart.setSeriesData(id, series([1_300_000, 1_400_000, 1_350_000]), 0);
+      chart.setSeriesData(id, series([1, 4, 7]), 1);
+      chart.setYAxisFormat({ format: (value) => `${Math.round(value)} r/s` });
+      advance(3000);
+
+      return id;
+    }
+
+    it('narrows with Y in small steps, then holds the width of the settled labels', () => {
+      const id = mountLayers();
+      const wide = chart.yAxisWidth;
+
+      chart.setLayerVisible(id, 0, false);
+      const frames = widths(1500);
+      const narrow = columnFor(widestLabel());
+
+      expect(wide - narrow).toBeGreaterThan(30);
+      expect(frames.at(-1)).toBe(narrow);
+      expect(largestStep(wide, frames)).toBeLessThan((wide - narrow) / 4);
+      expect(frames.every((width, i) => i === 0 || width <= frames[i - 1])).toBe(true);
+    });
+
+    it('widens with Y in small steps', () => {
+      const id = mountLayers();
+      const wide = chart.yAxisWidth;
+      chart.setLayerVisible(id, 0, false);
+      advance(1500);
+      const narrow = chart.yAxisWidth;
+
+      chart.setLayerVisible(id, 0, true);
+      const frames = widths(1500);
+
+      expect(frames.at(-1)).toBe(wide);
+      expect(largestStep(narrow, frames)).toBeLessThan((wide - narrow) / 4);
+      expect(frames.every((width, i) => i === 0 || width >= frames[i - 1])).toBe(true);
+    });
+
+    it('turns back from the current width when a second toggle interrupts the first', () => {
+      const id = mountLayers();
+      const wide = chart.yAxisWidth;
+      chart.setLayerVisible(id, 0, false);
+      const midway = widths(130).at(-1) ?? 0;
+      expect(midway).toBeLessThan(wide);
+
+      chart.setLayerVisible(id, 0, true);
+      const frames = widths(1500);
+
+      expect(frames.at(-1)).toBe(wide);
+      expect(Math.min(...frames)).toBeGreaterThanOrEqual(midway - 1);
+      expect(largestStep(midway, frames)).toBeLessThan(wide / 4);
+    });
+
+    it('does not narrow past a badge in the column', async () => {
+      const id = mountLayers();
+      const badge = document.createElement('div');
+      container.appendChild(badge);
+      badge.getBoundingClientRect = () => box({ left: 800 - 74, width: 70 });
+      chart.coverAxisLabels(badge, { fitColumn: true });
+      await Promise.resolve();
+      advance(100);
+
+      chart.setLayerVisible(id, 0, false);
+      const frames = widths(1500);
+
+      expect(columnFor(widestLabel())).toBeLessThan(74);
+      expect(Math.min(...frames)).toBe(74);
+      expect(frames.at(-1)).toBe(74);
+    });
+
+    it('holds a badge that grows during the ease', async () => {
+      const id = mountLayers();
+      chart.setLayerVisible(id, 0, false);
+      advance(1500);
+
+      let reach = 20;
+      const badge = document.createElement('div');
+      container.appendChild(badge);
+      badge.getBoundingClientRect = () => box({ left: 800 - reach, width: reach });
+      const cover = chart.coverAxisLabels(badge, { fitColumn: true });
+      await Promise.resolve();
+      raf.step();
+
+      chart.setLayerVisible(id, 0, true);
+      advance(100);
+      reach = 150.4;
+      cover.update();
+      await Promise.resolve();
+      const frames = widths(1500);
+
+      expect(Math.min(...frames)).toBe(151);
+    });
+
+    it('eases to the width of a format set during the ease', () => {
+      const id = mountLayers();
+      chart.setLayerVisible(id, 0, false);
+      const midway = widths(100).at(-1) ?? 0;
+
+      chart.setYAxisFormat({ format: (value) => `${Math.round(value)} requests per second` });
+      const frames = widths(1500);
+      const settled = columnFor(widestLabel());
+
+      expect(frames.at(-1)).toBe(settled);
+      expect(largestStep(midway, frames)).toBeLessThan((settled - midway) / 2);
+    });
+
+    it('widens for each streamed high after the toggle', () => {
+      makeChart({ animations: { axis: { y: { curve: spring() } } } });
+      const id = chart.addSeries('line', { layers: 2 });
+      chart.setSeriesData(id, series([1, 4, 7]), 0);
+      chart.setSeriesData(id, series([10, 40, 70]), 1);
+      chart.setYAxisFormat({ format: (value) => String(Math.round(value)) });
+      advance(3000);
+
+      chart.setLayerVisible(id, 1, false);
+      const short: number[] = [];
+      for (let i = 0; i < 60; i++) {
+        chart.appendData(id, { time: START + (3 + i) * INTERVAL, value: 10 * 1.3 ** i }, 0);
+        raf.step();
+        // The toggle lock keeps the stream off Y for its first frames.
+        if (i > 30) short.push(columnFor(widestLabel()) - chart.yAxisWidth);
+      }
+
+      expect(widestLabel().length).toBeGreaterThan(4);
+      expect(Math.max(...short)).toBeLessThanOrEqual(0);
+    });
+
+    it('eases the column of a named scale on its own range', () => {
+      makeChart({ animations: true, scales: { rate: { position: 'left' } } });
+      const price = chart.addSeries('line');
+      const rate = chart.addSeries('line', { layers: 2, scale: 'rate' });
+      chart.setSeriesData(price, series([10, 40, 70]));
+      chart.setSeriesData(rate, series([1_300, 1_400, 1_350]), 0);
+      chart.setSeriesData(rate, series([1, 4, 7]), 1);
+      advance(3000);
+      const price0 = chart.getAxisColumnWidth('right');
+      const wide = chart.getAxisColumnWidth('left');
+
+      chart.setLayerVisible(rate, 0, false);
+      advance(130);
+      const midway = chart.getAxisColumnWidth('left');
+      advance(1500);
+      const narrow = chart.getAxisColumnWidth('left');
+
+      expect(midway).toBeLessThan(wide);
+      expect(midway).toBeGreaterThan(narrow);
+      expect(chart.getAxisColumnWidth('right')).toBe(price0);
+    });
+
+    it('narrows at once without a toggle animation', () => {
+      const id = mountLayers({ animations: false });
+
+      chart.setLayerVisible(id, 0, false);
+      raf.flush();
+
+      expect(chart.yAxisWidth).toBe(columnFor(widestLabel()));
+    });
   });
 });
