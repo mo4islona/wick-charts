@@ -280,6 +280,19 @@ export class YScale {
     return this.linearTickValues();
   }
 
+  /** The tick labels this scale shows once it rests on `range`. Does not change the scale. */
+  tickLabelsFor(range: YRange): string[] {
+    const probe = new YScale();
+    probe.transform = this.transform;
+    probe.labelCountHintValue = this.labelCountHintValue;
+    probe.minSpacingValue = this.minSpacingValue;
+    probe.customFormat = this.customFormat;
+    probe.customTickGenerator = this.customTickGenerator;
+    probe.update(range, this.height, this.pixelRatio);
+
+    return probe.niceTickValues().map((value) => probe.formatTick(value));
+  }
+
   /** {1,2,5}×10^k ticks at the resolved interval, limited to what the transform can place. */
   private linearTickValues(): number[] {
     if (this.resolvedInterval == null) return [];

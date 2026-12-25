@@ -129,6 +129,52 @@ describe('renderMarker', () => {
     expect(textY).toBeGreaterThan(200);
   });
 
+  it.each([-10, 110])('draws no label for an anchor outside the plot (time %i)', (time) => {
+    const spy = renderAt({ shape: 'arrow-down', label: 'halt', time });
+
+    expect(spy.countOf('fillText')).toBe(0);
+    expect(spy.countOf('fill')).toBe(0);
+  });
+
+  it.each([0, 100])('keeps the label for an anchor on the plot edge (time %i)', (time) => {
+    const spy = renderAt({ shape: 'arrow-down', label: 'halt', time });
+
+    expect(spy.countOf('fillText')).toBe(1);
+  });
+
+  it.each([-0.5, 100.5])('draws no label for an anchor above or below the plot (value %d)', (value) => {
+    const spy = renderAt({ shape: 'arrow-down', label: 'halt', value });
+
+    expect(spy.countOf('fillText')).toBe(0);
+  });
+
+  it.each([0, 100])('keeps the label for an anchor on the top or bottom edge (value %i)', (value) => {
+    const spy = renderAt({ shape: 'arrow-down', label: 'halt', value });
+
+    expect(spy.countOf('fillText')).toBe(1);
+  });
+
+  // 735 px at 1.25× is 918.75 bitmap px: the right edge rounds past the plot, a near miss rounds into it.
+  it.each([
+    { time: 100, labels: 1 },
+    { time: 100.01, labels: 0 },
+    { time: -0.01, labels: 0 },
+  ])('checks the exact anchor on a fractional plot width (time $time)', ({ time, labels }) => {
+    const built = buildRenderContext({ mediaWidth: 735, pixelRatio: 1.25 });
+    renderMarker({
+      scope: built.ctx.scope,
+      timeScale: built.timeScale,
+      yScale: built.yScale,
+      theme: built.ctx.theme,
+      marker: { time, value: 50, color: RED, shape: 'arrow-down', pulse: false, label: 'halt' },
+      phase: 0,
+      plotWidth: 735 * 1.25,
+      plotHeight: 400 * 1.25,
+    });
+
+    expect(built.spy.countOf('fillText')).toBe(labels);
+  });
+
   it('does not draw when the anchor is non-finite', () => {
     const built = buildRenderContext({ timeRange: { from: 0, to: 100 }, yRange: { min: 0, max: 100 } });
     renderMarker({
