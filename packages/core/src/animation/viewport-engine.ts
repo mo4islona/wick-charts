@@ -522,6 +522,16 @@ export class ViewportEngine {
     return this.#scaleY.get(scale)?.transition.current ?? null;
   }
 
+  /** Where a scale's Y is now and where it goes — the default scale with no id, `null` for an unknown one. */
+  getYMotion(scale?: string): { current: YRange; target: YRange; animating: boolean } | null {
+    const y = scale === undefined ? this.#y : this.#scaleY.get(scale);
+    if (y === undefined) return null;
+
+    const { current, target, animating } = y.transition;
+
+    return { current, target, animating };
+  }
+
   getTarget(): { x: XRange; y: YRange } {
     return { x: this.#x.transition.target, y: this.#y.transition.target };
   }

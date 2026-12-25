@@ -127,7 +127,7 @@ import type {
 import { deriveBarHoverBackground } from './utils/color';
 import { deepEqual } from './utils/deep-equal';
 import { COMPACT_VALUES_FROM, type ValueFormatter, type ValueStyle } from './utils/format';
-import { clamp } from './utils/math';
+import { clamp, lerp } from './utils/math';
 import { crispCenterOffset, crispLineWidth } from './utils/pixel-grid';
 import { isBandPoint, pointValue } from './utils/point';
 import { type DataNote, type DataNoteSink, noteData, swapDataNoteSink } from './utils/poisoned-data-reporter';
@@ -217,6 +217,30 @@ interface YScaleSlot {
   paintedMax: number;
   /** Width of an `'auto'` axis column, CSS px; NaN before the first measure. */
   fitWidth: number;
+  columnEase: ColumnEase | null;
+}
+
+/** An `'auto'` column on its way to the width it needs once Y lands on `to`. */
+interface ColumnEase {
+  /** Unrounded CSS px at Y sample `at`. */
+  width: number;
+  /** Y ranges in scale space, before the pixel padding. */
+  at: YRange;
+  to: YRange;
+}
+
+/** How far `current` went from `from` to `to`, 0 to 1, on the bound that moves the most. */
+function rangeProgress(args: { from: YRange; to: YRange; current: YRange }): number {
+  const { from, to, current } = args;
+  const minTravel = to.min - from.min;
+  const maxTravel = to.max - from.max;
+  const byMin = Math.abs(minTravel) > Math.abs(maxTravel);
+  const travel = byMin ? minTravel : maxTravel;
+  if (travel === 0) return 1;
+
+  const done = byMin ? current.min - from.min : current.max - from.max;
+
+  return clamp(done / travel, 0, 1);
 }
 
 /** A named scale from `options.scales`. */
@@ -265,6 +289,7 @@ function createScaleSlot(yScale: YScale, config: YAxisConfig | undefined): YScal
     paintedMin: Number.NaN,
     paintedMax: Number.NaN,
     fitWidth: Number.NaN,
+    columnEase: null,
   };
 }
 
@@ -790,14 +815,12 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
 
     const prevGutters = this.#readGutters();
     const shrink = this.#columnShrinkPending && !this.#engine.yAnimating;
-    const theme = this.#theme;
-    const font = `${resolveAxisFontSize(theme, 'y')}px ${theme.typography.fontFamily}`;
 
-    this.#fitColumn({ slot: this.#defaultSlot, config: this.#axis.y, side: this.yAxisPosition, font, shrink });
-    for (const slot of this.#scales.values()) {
+    this.#fitColumn({ slot: this.#defaultSlot, config: this.#axis.y, side: this.yAxisPosition, shrink });
+    for (const [id, slot] of this.#scales) {
       if (slot.column === null) continue;
 
-      this.#fitColumn({ slot, config: slot.config, side: slot.column, font, shrink });
+      this.#fitColumn({ slot, id, config: slot.config, side: slot.column, shrink });
     }
 
     if (shrink) this.#columnShrinkPending = false;
@@ -805,28 +828,98 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     this.#syncGutters(prevGutters, { repaint: false });
   }
 
+  #labelsWidth(labels: string[]): number | null {
+    // No ticks before the first data: a column sized for nothing would only widen again.
+    if (labels.length === 0) return null;
+
+    const theme = this.#theme;
+    const font = `${resolveAxisFontSize(theme, 'y')}px ${theme.typography.fontFamily}`;
+
+    return this.#labelMeter.columnWidth({ labels, font });
+  }
+
   #fitColumn(params: {
     slot: YScaleSlot;
+    id?: string;
     config: YAxisConfig | undefined;
     side: YAxisPosition;
-    font: string;
     shrink: boolean;
   }): void {
-    const { slot, config } = params;
+    const { slot, id, config, side } = params;
     const auto = (config?.width ?? 'auto') === 'auto';
     if (!auto || config?.visible === false) return;
 
-    const yScale = slot.yScale;
-    const labels = yScale.niceTickValues().map((value) => yScale.formatTick(value));
-    // No ticks before the first data: a column sized for nothing would only widen again.
-    if (labels.length === 0) return;
+    const coverWidth = Math.ceil(this.#coverReach[side]);
+    if (this.#stepColumnEase({ slot, id, coverWidth })) return;
 
-    const labelsWidth = this.#labelMeter.columnWidth({ labels, font: params.font });
+    const yScale = slot.yScale;
+    const labelsWidth = this.#labelsWidth(yScale.niceTickValues().map((value) => yScale.formatTick(value)));
     if (labelsWidth === null) return;
 
-    const needed = Math.max(labelsWidth, Math.ceil(this.#coverReach[params.side]));
+    const needed = Math.max(labelsWidth, coverWidth);
     const unmeasured = Number.isNaN(slot.fitWidth);
     if (unmeasured || params.shrink || needed > slot.fitWidth) slot.fitWidth = needed;
+  }
+
+  /** Call after a discrete Y retarget. */
+  #easeColumns(): void {
+    this.#startColumnEase(this.#defaultSlot);
+    for (const [id, slot] of this.#scales) {
+      this.#startColumnEase(slot, id);
+    }
+  }
+
+  #startColumnEase(slot: YScaleSlot, id?: string): void {
+    slot.columnEase = null;
+    const y = this.#engine.getYMotion(id);
+    if (y === null || !y.animating || Number.isNaN(slot.fitWidth)) return;
+
+    slot.columnEase = { width: slot.fitWidth, at: { ...y.current }, to: { ...y.target } };
+  }
+
+  /** `false` when the ordinary fit sizes the column on this frame. */
+  #stepColumnEase(args: { slot: YScaleSlot; id: string | undefined; coverWidth: number }): boolean {
+    const { slot, id, coverWidth } = args;
+    const ease = slot.columnEase;
+    if (ease === null) return false;
+
+    const y = this.#engine.getYMotion(id);
+    const onCourse = y !== null && y.target.min === ease.to.min && y.target.max === ease.to.max;
+    // A stream or a gesture moved the target: its labels can need more room at once.
+    if (!onCourse) {
+      slot.columnEase = null;
+
+      return false;
+    }
+
+    const chartHeight = this.#canvasManager.size.media.height - this.xAxisHeight;
+    const landing = this.#padYRange({ slot, min: ease.to.min, max: ease.to.max, chartHeight });
+    // Measured on each frame: the format, the font or the plot height can change on the way.
+    const labelsWidth = this.#labelsWidth(slot.yScale.tickLabelsFor(landing));
+    if (labelsWidth === null) {
+      slot.columnEase = null;
+
+      return false;
+    }
+
+    const toWidth = Math.max(labelsWidth, coverWidth);
+    const progress = y.animating ? rangeProgress({ from: ease.at, to: ease.to, current: y.current }) : 1;
+    if (progress >= 1) {
+      slot.columnEase = null;
+      slot.fitWidth = toWidth;
+      // The target width was measured without the tick hysteresis, so the ticks land without it too.
+      slot.yScale.settle();
+
+      return false;
+    }
+
+    const width = Math.max(lerp(ease.width, toWidth, progress), coverWidth);
+    slot.columnEase = { width, at: { ...y.current }, to: ease.to };
+
+    const pixelRatio = this.#canvasManager.size.horizontalPixelRatio;
+    slot.fitWidth = Math.max(Math.round(width * pixelRatio) / pixelRatio, coverWidth);
+
+    return true;
   }
 
   /** Let `'auto'` columns narrow on the next frame Y rests on: what their labels show was replaced. */
@@ -2481,6 +2574,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     const now = performance.now();
     this.#allowColumnShrink();
     this.#engine.onSeriesVisibilityChanged(now);
+    this.#easeColumns();
     this.#applyEngineState(now);
   }
 
@@ -2504,11 +2598,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
         } else if (this.#batchVisualDirty) {
           // Visibility toggles and moved series fits set this flag, so the Y re-fit eases with their fade.
           this.#batchVisualDirty = false;
-          this.#yInited = true;
-          const now = performance.now();
-          this.#allowColumnShrink();
-          this.#engine.onSeriesVisibilityChanged(now);
-          this.#applyEngineState(now);
+          this.#easeYRefit();
           this.#mainScheduler.markDirty();
         }
         if (this.#batchOverlayDirty) {
@@ -2542,18 +2632,8 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     entry.renderer.setAlpha?.(visible ? 1 : 0, toggleMs);
     this.#mainScheduler.markDirty();
 
-    if (this.#batchDepth > 0) {
-      this.#batchVisualDirty = true;
-
-      return;
-    }
-
     // Y reflow still flows through the engine; renderer owns the alpha fade.
-    this.#yInited = true;
-    const now = performance.now();
-    this.#allowColumnShrink();
-    this.#engine.onSeriesVisibilityChanged(now);
-    this.#applyEngineState(now);
+    this.#easeYRefit();
   }
 
   /**
@@ -2600,17 +2680,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     entry.renderer.setLayerAlpha?.(layerIndex, visible ? 1 : 0, toggleMs);
     this.#mainScheduler.markDirty();
 
-    if (this.#batchDepth > 0) {
-      this.#batchVisualDirty = true;
-
-      return;
-    }
-
-    this.#yInited = true;
-    const now = performance.now();
-    this.#allowColumnShrink();
-    this.#engine.onSeriesVisibilityChanged(now);
-    this.#applyEngineState(now);
+    this.#easeYRefit();
   }
 
   isLayerVisible(seriesId: string, layerIndex: number): boolean {
@@ -4318,6 +4388,7 @@ export class ChartInstance extends EventEmitter<ChartEvents> implements PanZoomT
     } else if (morph) {
       this.#allowColumnShrink();
       this.#engine.onDataMorphed(now);
+      this.#easeColumns();
     } else {
       this.#engine.onPointAppended(now);
     }

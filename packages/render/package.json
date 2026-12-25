@@ -1,6 +1,6 @@
 {
   "name": "@wick-charts/render",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Render Wick Charts to PNG or SVG in Node, with no browser. Includes an MCP server with a render_chart tool.",
   "license": "MIT",
   "repository": {
